@@ -33,6 +33,34 @@ containers is `config/claude-code/AGENTS.md`, a different file.
   device-tree model is not a Raspberry Pi 5.
 - Use the existing `DOCKER_PLATFORM` name. Do not add another variable for the same thing.
 
+## Hailo and YOLO pipeline
+
+Goal: train YOLO models on the Strix Halo (`ultralytics` image), compile them to `.hef`
+with the Dataflow Compiler (`hailodfc` image), and run them on a Raspberry Pi 5 (`hailo`
+image) with its Hailo-8.
+
+- **Target hardware:** the Pi's accelerator is a Hailo-8 (`hailortcli fw-control identify`
+  reports `Board Name: Hailo-8`, `Device Architecture: HAILO8`). Compile with
+  `hw_arch="hailo8"`, not `hailo8l`.
+- **Runtime versions:** the Pi has HailoRT 4.23.0 (`hailortcli --version`) and firmware
+  4.23.0. The compiler in the `hailodfc` image is 3.34.0. Whether 3.34.0 pairs with HailoRT
+  4.23 is not confirmed. The first end-to-end test is to compile a small model and load the
+  `.hef` on the Pi.
+- **Compiler dependencies** (from the wheel's metadata): TensorFlow 2.18.0 (with Keras 3.5.0
+  and tensorflow-probability 0.20.1), JAX 0.5.3, ONNX 1.16.0, onnxruntime 1.18.0, onnxsim
+  0.6.3 and onnx-tf. It pins `numpy==1.26.4`, `protobuf==3.20.3` and `onnx==1.16.0`. PyTorch
+  is not a dependency, so `hailodfc` has no torch. Export runs in the `ultralytics` image
+  (PyTorch to ONNX); compile runs in `hailodfc` on the `.onnx` file. Keep the two venvs
+  separate, since their numpy and ONNX pins differ.
+- **Compute:** the compiler's TensorFlow and JAX are standard CPU builds, so compile and
+  quantization run on the CPU. Training dominates the pipeline time. Keep the calibration
+  set small (a few hundred representative images) and time the first compile before
+  deciding whether the GPU is worth adding to `hailodfc`. These are expectations, not
+  measurements.
+- **Open items:** confirm the DFC 3.34.0 and HailoRT 4.23 pairing; check which YOLO versions
+  the Model Zoo supports for `hailo8`; validate the quantized `.hef` on held-out images on
+  the Pi.
+
 ## Checks
 
 - After editing `run.sh`, run `bash -n run.sh`.
