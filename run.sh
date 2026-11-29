@@ -10,6 +10,9 @@
 #   ./run.sh --web              claude in the web image (Node.js, Playwright + Firefox)
 #   ./run.sh --hailo            claude in the Hailo-8 image (hailortcli, TAPPAS, GStreamer, libcamera);
 #                               Raspberry Pi 5 only: arm64 build, and refuses any other host
+#   ./run.sh --hailodfc         claude in the Hailo Dataflow Compiler image (x86_64 only; needs the
+#                               vendor wheel in this directory, see AGENTS.md); no devices passed
+#   ./run.sh --ultralytics      claude in the YOLO training image (ROCm GPU, as --rocm; x86_64 only)
 #   ./run.sh --continue         any other args starting with "-" go to claude
 #   ./run.sh bash               anything else runs as a command
 #   ./run.sh --build            rebuild the selected image first (build cache kept)
@@ -61,8 +64,8 @@
 # Environment overrides:
 #   WORKSPACE      host directory to work in        (default: $PWD)
 #   IMAGE_REPO     image repository                  (default: claude-agent)
-#   IMAGE          full image tag                    (default: $IMAGE_REPO:<rocm|bash|dev|arduino|android|web|hailo>)
-#   DOCKER_PLATFORM linux/amd64 or linux/arm64        (default: this host's; rocm and android are amd64 only)
+#   IMAGE          full image tag                    (default: $IMAGE_REPO:<rocm|bash|dev|arduino|android|web|hailo|hailodfc|ultralytics>)
+#   DOCKER_PLATFORM linux/amd64 or linux/arm64        (default: this host's; rocm, android, hailodfc and ultralytics are amd64 only)
 #   PORTS          container ports to publish on 127.0.0.1, space-separated
 #                  (default: none; e.g. PORTS="5173 8080" for a dev server)
 #   NAME           container name                    (default: claude-agent-<workspace>)
@@ -113,6 +116,8 @@ while [ $# -gt 0 ]; do
         --android) flavor=android ;;
         --web)     flavor=web ;;
         --hailo)   flavor=hailo ;;
+        --hailodfc) flavor=hailodfc ;;
+        --ultralytics) flavor=ultralytics ;;
         --build)   build=1 ;;
         --update)  build=1; refresh=(--pull) ;;
         --ssh-agent)    ssh_agent=1 ;;
@@ -163,8 +168,14 @@ esac
 arch=${DOCKER_PLATFORM#linux/}
 if [ "$arch" = arm64 ]; then
     case "$flavor" in
-        rocm|android) echo "run.sh: $flavor is amd64 only; there is no arm64 build" >&2; exit 2 ;;
+        rocm|android|hailodfc|ultralytics) echo "run.sh: $flavor is amd64 only; there is no arm64 build" >&2; exit 2 ;;
     esac
+fi
+# hailodfc installs a vendor wheel from this directory (git-ignored, not in the
+# repo). Without it the image build fails, so say so before building.
+if [ "$flavor" = hailodfc ] && [ ! -f "$here/hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl" ]; then
+    echo "run.sh: hailodfc needs hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl in $here (git-ignored; see AGENTS.md)" >&2
+    exit 2
 fi
 # hailo is for a Raspberry Pi 5 with a Hailo-8 only: arm64 image, and the host
 # must be a Pi 5 (the device-tree model says so), for building and running alike.
@@ -270,7 +281,7 @@ add_dev() {
 }
 
 case "$flavor" in
-    rocm)
+    rocm|ultralytics)
         add_dev /dev/kfd                              # ROCm compute
         for d in /dev/dri/card* /dev/dri/renderD*; do # GPU
             add_dev "$d"

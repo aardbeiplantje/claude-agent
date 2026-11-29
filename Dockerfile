@@ -456,6 +456,15 @@ RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
     PIP_CACHE_DIR=/var/cache/pip-rocm \
     python3 -m pip install --prefer-binary --only-binary=:all: \
         /hailo/hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl
+
+# Claude Code and the system-wide instructions, as in the other targets. Last,
+# so a CLAUDE_REFRESH or config change rebuilds only these layers.
+RUN echo "claude refresh: ${CLAUDE_REFRESH}" \
+ && curl -fsSL https://claude.ai/install.sh | bash \
+ && claude --version
+
+COPY config/claude-code/ /etc/claude-code/
+
 WORKDIR ${HOME}/work
 
 # --------------------------------------------------------------------------

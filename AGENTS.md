@@ -8,6 +8,8 @@ containers is `config/claude-code/AGENTS.md`, a different file.
 - `Dockerfile`: one `base` stage, then the targets `rocm`, `bash` (basic), `dev` (full),
   `arduino`, `android`, `web`, `hailo`, `hailodfc` and `ultralytics`.
 - `docker-bake.hcl`: build definitions. The `local` group is what `docker buildx bake` builds.
+- `README.md`: user-facing docs for the images, `run.sh` flags and configuration. Update it
+  with any change to images, flags or variables.
 - `run.sh`: starts a container for the current directory. It builds the image first when it is
   missing or was built for the other architecture.
 - `config/claude-code/`: copied to `/etc/claude-code/` in every image.
@@ -17,8 +19,9 @@ containers is `config/claude-code/AGENTS.md`, a different file.
 - `DOCKER_PLATFORM` (environment variable) selects `linux/amd64` or `linux/arm64`. Bake
   defaults to amd64. `run.sh` defaults to the host's architecture.
 - `rocm`, `android`, `hailodfc` and `ultralytics` are amd64 only. Do not give them an
-  arm64 platform, and keep `run.sh` refusing arm64 for them. `run.sh` has no flavor for
-  `hailodfc` or `ultralytics` yet, so they are built with `docker buildx bake` only.
+  arm64 platform, and keep `run.sh` refusing arm64 for them. `run.sh --hailodfc` and
+  `run.sh --ultralytics` start those images; `run.sh --hailodfc` also refuses to start
+  without the wheel below.
 - `hailodfc` installs `hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl` from the
   repository root. That wheel is a vendor file: it is git-ignored and must never be committed.
   The build fails without it.

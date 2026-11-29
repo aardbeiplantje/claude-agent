@@ -10,8 +10,11 @@ Claude Code in a container, in independent images built from one Dockerfile:
 | `claude-agent:arduino` | `ubuntu:24.04`                 | arduino-cli, ESP32 core, usb_logger, Claude Code |
 | `claude-agent:android` | `ubuntu:24.04`                 | JDK 17, Android SDK (platform, build-tools, adb), Gradle, Claude Code |
 | `claude-agent:web`     | `ubuntu:24.04`                 | Node.js LTS (npm), Playwright with Firefox, fonts, Claude Code |
+| `claude-agent:hailo`   | `debian:trixie-slim`           | Raspberry Pi 5 + Hailo-8 runtime: HailoRT, TAPPAS, GStreamer, libcamera, Claude Code (arm64 only) |
+| `claude-agent:hailodfc` | `rocm/dev-ubuntu-24.04:latest` | Hailo Dataflow Compiler 3.34.0 (ONNX to `.hef`), from the vendor wheel in this directory (git-ignored) |
+| `claude-agent:ultralytics` | `rocm` (`rocm-python` stage) | YOLO training (ultralytics, OpenCV, ONNX export tools) on the ROCm GPU, Claude Code |
 
-Platforms: `rocm` and `android` are amd64 only. `bash`, `dev`, `arduino` and `web` build for amd64 and arm64. A build uses the host's architecture (`DOCKER_PLATFORM` overrides it), so an arm64 machine builds only arm64 images and an amd64 machine only amd64 ones.
+Platforms: `rocm`, `android`, `hailodfc` and `ultralytics` are amd64 only. `hailo` is arm64 only. `bash`, `dev`, `arduino` and `web` build for amd64 and arm64. A build uses the host's architecture (`DOCKER_PLATFORM` overrides it), so an arm64 machine builds only arm64 images and an amd64 machine only amd64 ones.
 
 None depends on the others. All include python3 (pip, venv, pipx, `python` alias), perl, lua 5.4 / luajit (luarocks), gcc/g++, clang (clang-format, clang-tidy, lld), cmake, ninja, make, autotools, ccache, bear, gdb, valgrind, strace, common -dev libraries (openssl, zlib, ffi, sqlite), ripgrep, fd, shellcheck, shfmt, git-lfs and basic network tools. The `rocm` and `dev` images also have Rust (`rustc`, `cargo`, `clippy`, `rustfmt`, stable via rustup), and the `dev` image has Node.js/npm, Go and rtl-sdr (Ubuntu packages). Both run as a non-root user that matches your host
 UID/GID, so files they write in your workspace stay yours.
@@ -26,10 +29,12 @@ cd ~/rocm-hip.git
 ~/claude-agent/run.sh --arduino   # claude in the arduino image
 ~/claude-agent/run.sh --android   # claude in the android image
 ~/claude-agent/run.sh --web       # claude in the web image (Node.js, Playwright + Firefox)
+~/claude-agent/run.sh --hailodfc    # claude in the Hailo Dataflow Compiler image (amd64; needs the wheel here)
+~/claude-agent/run.sh --ultralytics # claude in the YOLO training image (ROCm GPU, amd64)
 ```
 
 - The current directory is mounted at `/work/<dirname>` (a trailing `.git` is dropped).
-- `--rocm` (default), `--bash`, `--dev`, `--arduino`, `--android` or `--web` selects the image.
+- `--rocm` (default), `--bash`, `--dev`, `--arduino`, `--android`, `--web`, `--hailo`, `--hailodfc` or `--ultralytics` selects the image.
 - `--build` rebuilds the selected image, reusing the build cache.
 - `--update` pulls a fresh base image and reinstalls the latest Claude Code. If the base didn't change, only the Claude Code layer is rebuilt.
 - After those options, arguments starting with `-` go to `claude` (`./run.sh --continue`). Anything else runs as a command (`./run.sh --arduino bash`).
@@ -49,8 +54,9 @@ docker buildx bake --print                           # show the resolved config
 
 Overridable variables: `DOCKER_PLATFORM` (`linux/amd64` in bake; `run.sh` uses the host's), `IMAGE_REPO`, `ROCM_IMAGE`, `UBUNTU_IMAGE`, `AGENT_USER`,
 `AGENT_UID`, `AGENT_GID`, `CLAUDE_REFRESH`, `ARDUINO_CLI_VERSION`, `ARDUINO_BOARD_URLS`,
-`TORCH_INDEX`, `TORCH_VERSION`, `TORCHVISION_VERSION` and `TORCHAUDIO_VERSION` (the rocm
-image's torch wheels; the index is per GPU family, e.g. `.../v2/gfx110X-all/`),
+`TORCH_INDEX`, `TORCH_VERSION`, `TORCHVISION_VERSION` and `TORCHAUDIO_VERSION` and `TRITON_VERSION` (the rocm
+and ultralytics images' ROCm 10.2.0 wheels, from `TORCH_INDEX`; change them together with
+`config/pip-constraints-rocm.txt`),
 `ARDUINO_CORES` (e.g. `"esp32:esp32 arduino:avr"`), `USB_METER_VERSION` (the
 `usb-multimeter` release on PyPI), and for the android image `ANDROID_CMDLINE_TOOLS` (the
 build number in the command-line tools zip), `ANDROID_PLATFORM`, `ANDROID_BUILD_TOOLS` and
@@ -69,7 +75,7 @@ every project on that machine. On a Raspberry Pi 5 (or any arm64 machine), put
 `export DOCKER_PLATFORM=linux/arm64` in your shell profile, then `docker buildx bake --pull bash`
 builds the arm64 image. To use a different platform for one project only, set it with direnv
 (`.envrc`) or on the command line. Building arm64 on an amd64 host needs binfmt/qemu and is slow.
-`rocm` and `android` are amd64 only, and `run.sh` refuses them on arm64.
+`rocm`, `android`, `hailodfc` and `ultralytics` are amd64 only, `hailo` is arm64 only, and `run.sh` refuses them on the other architecture.
 
 With a `docker-container` builder, every build exports the image as a tarball and loads it
 into Docker, and the builder keeps its own cache that BuildKit garbage-collects. The ROCm
@@ -83,7 +89,7 @@ docker buildx bake --builder default
 
 ## What `run.sh` sets up
 
-- **ROCm image:** `/dev/kfd` and `/dev/dri/*` are passed through, and the groups that own them on your host are added automatically. It keeps the ROCm flags from the old `docker run`: `--ipc=host`, unconfined seccomp, unlimited memlock and a large stack.
+- **ROCm and ultralytics images:** `/dev/kfd` and `/dev/dri/*` are passed through, and the groups that own them on your host are added automatically. It keeps the ROCm flags from the old `docker run`: `--ipc=host`, unconfined seccomp, unlimited memlock and a large stack.
 - **Serial boards** (default for `--arduino`, opt-in with `--serial` for ROCm): a device cgroup rule allows all `ttyUSB*` (major 188) and `ttyACM*` (major 166) devices, and the entrypoint creates `/dev/ttyUSB0..7` and `/dev/ttyACM0..7` (group `dialout`) inside the container. Boards plugged in, or renumbered after a reset, while the container runs work without a restart. Nothing from the host's `/dev` is mounted. The nodes always exist, so use `arduino-cli board list` (which reads `/sys`) to see what's actually connected. A node with no board behind it fails to open with "No such device or address". `/dev/serial/by-id` doesn't exist (no udev). Turn it off with `--no-serial` or `SERIAL=0`.
 - **USB power meters** (opt-in with `--usb` or `USB=1`, any image): a device cgroup rule allows USB char major 189, and the entrypoint mknods `/dev/bus/usb/<bus>/<dev>` for each supported meter, owned by the container's `dialout` group, the same way it makes the serial nodes. Nothing from the host's `/dev` is mounted. A meter replugged while the container runs needs `usb-meter-nodes` run again. The rule lets the container open every USB device on the host, which is why it's opt-in. See [USB power meters](#usb-power-meters-jt-um120-fnirsi).
 - **RTL-SDR dongles** (opt-in with `--rtlsdr` or `RTLSDR=1`, any image; the tools are installed in `--dev` and `--arduino`): this implies `--usb`, and adds the RTL2832U IDs (`0bda:2838` NESDR SMArt, `0bda:2832` NESDR) to the list `usb-meter-nodes` creates nodes for. Use `rtl_test` or `rtl_sdr` in the container to check it. The host's `dvb_usb_rtl28xxu` kernel driver may claim the dongle first; librtlsdr detaches it from inside the container, and if that fails, blacklist the module on the host with `/etc/modprobe.d/rtlsdr.conf` (`blacklist dvb_usb_rtl28xxu`). Override the IDs with `RTLSDR_IDS="vid:pid ..."`.
@@ -116,8 +122,8 @@ The user has passwordless `sudo` inside the containers.
 |-----------------|-----------------------------------------|
 | `WORKSPACE`     | `$PWD`                                  |
 | `IMAGE_REPO`    | `claude-agent`                          |
-| `IMAGE`         | `$IMAGE_REPO:rocm`, `:bash`, `:dev`, `:arduino`, `:android`, `:web` |
-| `DOCKER_PLATFORM` | this host's `linux/amd64` or `linux/arm64` (`rocm` and `android` refuse arm64) |
+| `IMAGE`         | `$IMAGE_REPO:rocm`, `:bash`, `:dev`, `:arduino`, `:android`, `:web`, `:hailo`, `:hailodfc`, `:ultralytics` |
+| `DOCKER_PLATFORM` | this host's `linux/amd64` or `linux/arm64` (`rocm`, `android`, `hailodfc` and `ultralytics` refuse arm64; `hailo` refuses amd64) |
 | `PORTS`         | none (space-separated ports to publish on `127.0.0.1`; `--port N` does one) |
 | `NAME`          | `claude-agent-<workspace>`              |
 | `CLAUDE_VOLUME` | `claude-agent-claude`                   |
@@ -205,6 +211,16 @@ default `/dev/shm`. The ports are bound to `127.0.0.1` on the host only.
 Claude Code can also drive Firefox with the Playwright MCP server. It isn't set up
 in the image, since the `~/.claude` volume holds the MCP config. To add it once:
 `claude mcp add playwright -- npx -y @playwright/mcp@latest --browser firefox`.
+
+## Hailo compile and YOLO training
+
+The `ultralytics` image trains YOLO models on the ROCm GPU. The `hailodfc` image
+(amd64 only) compiles an exported ONNX model to a Hailo `.hef` for the Hailo-8 on a
+Raspberry Pi 5, which runs the `hailo` image. The `hailodfc` image needs the vendor wheel
+`hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl` in this directory. It is
+git-ignored and must not be committed. `run.sh --hailodfc` refuses to start without it.
+
+The chip target for the compiler is `hailo8` (the Hailo-8 on the Pi board).
 
 ## Android development
 
