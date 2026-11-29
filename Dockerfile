@@ -113,8 +113,9 @@ ENV PATH=${HOME}/.cargo/bin:${PATH}
 # torch, torchvision, torchaudio and triton are the ROCm 10.2.0 wheels from AMD's
 # index (TORCH_INDEX): torch 2.15.0, torchvision 0.29.2 (needs torch 2.14 or
 # newer), torchaudio 2.11.1 (needs torch 2.11 or newer) and triton 3.9.0.
-# gfx1151 (Strix Halo) comes from the torch[gfx1151] and torchvision[device-gfx1151]
-# extras. The other packages are pinned. numpy stays 1.26.x, since pyarrow 17
+# gfx1151 (Strix Halo) kernels come from the amd-torch-device-gfx1151 and
+# amd-torchvision-device-gfx1151 packages, named explicitly: the extras did not
+# install them. The other packages are pinned. numpy stays 1.26.x, since pyarrow 17
 # does not work with NumPy 2.
 ARG TORCH_INDEX=https://stable.repo.amd.com/rocm/whl-next/
 ARG TORCH_VERSION=2.15.0+rocm10.2.0
@@ -146,8 +147,9 @@ ENV PIP_CONSTRAINT=/etc/pip-constraints-rocm.txt
 RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
     PIP_CACHE_DIR=/var/cache/pip-rocm \
  && pip install --extra-index-url "${TORCH_INDEX}" \
-        "torch[gfx1151]==${TORCH_VERSION}" "torchvision[device-gfx1151]==${TORCHVISION_VERSION}" \
-        "torchaudio==${TORCHAUDIO_VERSION}" "numpy==${NUMPY_VERSION}" "triton==${TRITON_VERSION}"
+        "torch==${TORCH_VERSION}" "torchvision==${TORCHVISION_VERSION}" \
+        "torchaudio==${TORCHAUDIO_VERSION}" "numpy==${NUMPY_VERSION}" "triton==${TRITON_VERSION}" \
+        "amd-torch-device-gfx1151==${TORCH_VERSION}" "amd-torchvision-device-gfx1151==${TORCHVISION_VERSION}"
 # The rest, from PyPI
 RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
     PIP_CACHE_DIR=/var/cache/pip-rocm \
