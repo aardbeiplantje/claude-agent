@@ -457,7 +457,9 @@ RUN python3 -m venv "${HOME}/venv" \
 RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
     PIP_CACHE_DIR=/var/cache/pip-rocm \
     python3 -m pip install --prefer-binary --only-binary=:all: \
-        /hailo/hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl
+        /hailo/hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl \
+        onnxslim "onnx==1.16.0" \
+ && python3 -m pip check
 
 # Claude Code and the system-wide instructions, as in the other targets. Last,
 # so a CLAUDE_REFRESH or config change rebuilds only these layers.
@@ -490,6 +492,7 @@ RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
         onnxruntime \
         onnxslim \
         onnx \
+        onnxsim \
         faster-coco-eval \
         numpy \
         scipy \
