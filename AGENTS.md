@@ -40,3 +40,6 @@ containers is `config/claude-code/AGENTS.md`, a different file.
 ## Git
 
 - Commit to the checked-out branch. Do not create or switch branches unless the user asks.
+- Do not put a model name or identifier in commit messages, PR titles or bodies, code
+  comments, or anything else pushed to the repository. This includes a `Co-Authored-By`
+  trailer that names a model. Keep model names to chat replies only.
