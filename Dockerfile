@@ -493,6 +493,7 @@ RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
         onnxslim \
         onnx \
         onnxsim \
+        timm \
         faster-coco-eval \
         numpy \
         scipy \
