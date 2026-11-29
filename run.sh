@@ -302,8 +302,15 @@ case "$flavor" in
     hailo)
         # Hailo-8 (PCIe, /dev/hailo0; the driver is on the host). HailoRT locks
         # its buffers in memory, hence IPC_LOCK. Cameras: see --camera below.
+        # Host network and IPC, unconfined seccomp and SYS_PTRACE, and 8 GB of
+        # shared memory: what the Hailo tools need on the Pi (they were passed
+        # by hand through DOCKER_ARGS before). Drop them with DOCKER_ARGS only if
+        # you need the isolation back.
         add_dev /dev/hailo0
-        args+=(--cap-add=IPC_LOCK --shm-size=1g)
+        args+=(--cap-add=IPC_LOCK --cap-add=SYS_PTRACE
+            --security-opt seccomp=unconfined
+            --ipc=host --network=host --add-host "$NAME:127.0.0.1"
+            --shm-size=8g)
         ;;
 esac
 
@@ -402,6 +409,10 @@ fi
 # Published ports: bound to 127.0.0.1 on the host, so a dev server in the
 # container opens at http://127.0.0.1:<port> there. Dev servers must listen
 # on 0.0.0.0 (not localhost) inside the container to be reachable.
+if [ "$flavor" = hailo ] && [ ${#ports[@]} -gt 0 ]; then
+    echo "run.sh: --port/PORTS can't be used with --hailo (host network: docker refuses -p)" >&2
+    exit 2
+fi
 for p in "${ports[@]}"; do
     [[ "$p" =~ ^[0-9]+$ ]] || { echo "run.sh: bad port: $p" >&2; exit 2; }
     args+=(-p "127.0.0.1:$p:$p")
