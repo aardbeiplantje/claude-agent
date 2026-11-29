@@ -1,2 +1,4 @@
 *~
 .nrfutil/
+# Vendor wheel for the hailodfc image (524 MB, not ours to redistribute in git)
+hailo_dataflow_compiler-*.whl

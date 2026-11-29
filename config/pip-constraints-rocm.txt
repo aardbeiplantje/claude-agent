@@ -2,9 +2,9 @@
 # are the only ones allowed: PyPI's torch (2.15 and later) pulls nvidia-* and
 # cuda-toolkit, and its triton is NVIDIA's. With these pins a package that asks
 # for another build fails to resolve instead of swapping in a CUDA one. Keep in
-# step with TORCH_VERSION, TORCHVISION_VERSION and TORCHAUDIO_VERSION in the
-# Dockerfile. triton is the one torch 2.9.1 needs (ROCm 7.13 nightly index).
-torch==2.9.1+rocm7.13.0a20260513
-torchvision==0.24.0+rocm7.13.0a20260513
-torchaudio==2.9.0+rocm7.13.0a20260513
-triton==3.5.1+rocm7.13.0a20260513
+# step with TORCH_VERSION, TORCHVISION_VERSION, TORCHAUDIO_VERSION and
+# TRITON_VERSION in the Dockerfile (ROCm 10.2.0 wheels from AMD's index).
+torch==2.15.0+rocm10.2.0
+torchvision==0.29.2+rocm10.2.0
+torchaudio==2.11.1+rocm10.2.0
+triton==3.9.0+git0a6e13e6.rocm10.2.0

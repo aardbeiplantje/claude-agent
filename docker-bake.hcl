@@ -8,6 +8,8 @@
 #   docker buildx bake android         only claude-agent:android
 #   docker buildx bake web             only claude-agent:web
 #   docker buildx bake hailo           only claude-agent:hailo (Raspberry Pi 5 only, arm64)
+#   docker buildx bake hailodfc        only claude-agent:hailodfc (x86_64 AMD ROCm)
+#   docker buildx bake ultralytics     only claude-agent:ultralytics (x86_64 AMD ROCm/yolo)
 #   DOCKER_PLATFORM=linux/arm64 docker buildx bake   the arm64 set (default linux/amd64)
 #   docker buildx bake --print         show the resolved configuration
 #
@@ -66,20 +68,21 @@ variable "NRFUTIL_REFRESH" {
 }
 
 variable "TORCH_INDEX" {
-  # TheRock nightly index for one GPU family (gfx1151 = Strix Halo)
-  default = "https://rocm.nightlies.amd.com/v2/gfx1151/"
+  # AMD's ROCm wheel index; the ROCm 10.2.0 builds of torch, torchvision, torchaudio
+  # and triton are pinned below (gfx1151 = Strix Halo comes from the torch extra)
+  default = "https://stable.repo.amd.com/rocm/whl-next/"
 }
 
 variable "TORCH_VERSION" {
-  default = "2.9.1+rocm7.13.0a20260513"
+  default = "2.15.0+rocm10.2.0"
 }
 
 variable "TORCHVISION_VERSION" {
-  default = "0.24.0+rocm7.13.0a20260513"
+  default = "0.29.2+rocm10.2.0"
 }
 
 variable "TORCHAUDIO_VERSION" {
-  default = "2.9.0+rocm7.13.0a20260513"
+  default = "2.11.1+rocm10.2.0"
 }
 
 variable "ARDUINO_CLI_VERSION" {
@@ -134,7 +137,7 @@ group "default" {
 # amd64-only images (rocm, android) are left out, and hailo (Raspberry Pi 5) is
 # added; on amd64 hailo is left out.
 group "local" {
-  targets = DOCKER_PLATFORM == "linux/arm64" ? ["bash", "dev", "arduino", "web", "hailo"] : ["rocm", "bash", "dev", "arduino", "android", "web"]
+  targets = DOCKER_PLATFORM == "linux/arm64" ? ["bash", "dev", "arduino", "web", "hailo"] : ["rocm", "bash", "dev", "arduino", "android", "web", "hailodfc", "ultralytics"]
 }
 
 # Shared settings; the leading underscore marks it as not meant to be built alone
@@ -231,5 +234,29 @@ target "hailo" {
   tags     = ["${IMAGE_REPO}:hailo"]
   args = {
     BASE_IMAGE = DEBIAN_IMAGE
+  }
+}
+
+target "hailodfc" {
+  inherits = ["_common"]
+  target   = "hailodfc"
+  platforms = ["linux/amd64"]
+  tags     = ["${IMAGE_REPO}:hailodfc"]
+  args = {
+    BASE_IMAGE = ROCM_IMAGE
+  }
+}
+
+target "ultralytics" {
+  inherits = ["_common"]
+  target   = "ultralytics"
+  platforms = ["linux/amd64"]
+  tags     = ["${IMAGE_REPO}:ultralytics"]
+  args = {
+    BASE_IMAGE          = ROCM_IMAGE
+    TORCH_INDEX         = TORCH_INDEX
+    TORCH_VERSION       = TORCH_VERSION
+    TORCHVISION_VERSION = TORCHVISION_VERSION
+    TORCHAUDIO_VERSION  = TORCHAUDIO_VERSION
   }
 }

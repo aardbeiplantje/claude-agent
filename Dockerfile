@@ -97,7 +97,11 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD []
 
 # --------------------------------------------------------------------------
-FROM base AS rocm
+# rocm-python: the ROCm Python stack (torch and the data / diffusion packages).
+# Kept apart from the rocm target so the ultralytics image can build on it: the
+# Claude Code layers below change with CLAUDE_REFRESH and config/claude-code/,
+# and would otherwise rebuild everything that ultralytics installs on top.
+FROM base AS rocm-python
 
 # Rust (rustc, cargo, clippy, rustfmt) via rustup, for the user, stable channel.
 # Same as in the dev target.
@@ -106,15 +110,17 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile default --default-to
 ENV PATH=${HOME}/.cargo/bin:${PATH}
 
 # Python venv for the agent user with torch and the Hugging Face / data tools.
-# torch, torchvision and torchaudio are the ROCm wheels that go with TheRock
-# (AMD's ROCm build), taken from TheRock's nightly index for one GPU family
-# (TORCH_INDEX; gfx1151 by default). The versions are one matching nightly set
-# (torch 2.9.1 with torchvision 0.24 and torchaudio 2.9). The other packages are
-# pinned. numpy stays 1.26.x, since pyarrow 17 does not work with NumPy 2.
-ARG TORCH_INDEX=https://rocm.nightlies.amd.com/v2/gfx1151/
-ARG TORCH_VERSION=2.9.1+rocm7.13.0a20260513
-ARG TORCHVISION_VERSION=0.24.0+rocm7.13.0a20260513
-ARG TORCHAUDIO_VERSION=2.9.0+rocm7.13.0a20260513
+# torch, torchvision, torchaudio and triton are the ROCm 10.2.0 wheels from AMD's
+# index (TORCH_INDEX): torch 2.15.0, torchvision 0.29.2 (needs torch 2.14 or
+# newer), torchaudio 2.11.1 (needs torch 2.11 or newer) and triton 3.9.0.
+# gfx1151 (Strix Halo) comes from the torch[gfx1151] and torchvision[device-gfx1151]
+# extras. The other packages are pinned. numpy stays 1.26.x, since pyarrow 17
+# does not work with NumPy 2.
+ARG TORCH_INDEX=https://stable.repo.amd.com/rocm/whl-next/
+ARG TORCH_VERSION=2.15.0+rocm10.2.0
+ARG TORCHVISION_VERSION=0.29.2+rocm10.2.0
+ARG TORCHAUDIO_VERSION=2.11.1+rocm10.2.0
+ARG TRITON_VERSION=3.9.0+git0a6e13e6.rocm10.2.0
 ARG NUMPY_VERSION=1.26.4
 ARG PYARROW_VERSION=17.0.0
 ARG SOUNDFILE_VERSION=0.14.0
@@ -140,8 +146,8 @@ ENV PIP_CONSTRAINT=/etc/pip-constraints-rocm.txt
 RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
     PIP_CACHE_DIR=/var/cache/pip-rocm \
  && pip install --extra-index-url "${TORCH_INDEX}" \
-        "torch==${TORCH_VERSION}" "torchvision==${TORCHVISION_VERSION}" \
-        "torchaudio==${TORCHAUDIO_VERSION}" "numpy==${NUMPY_VERSION}"
+        "torch[gfx1151]==${TORCH_VERSION}" "torchvision[device-gfx1151]==${TORCHVISION_VERSION}" \
+        "torchaudio==${TORCHAUDIO_VERSION}" "numpy==${NUMPY_VERSION}" "triton==${TRITON_VERSION}"
 # The rest, from PyPI
 RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
     PIP_CACHE_DIR=/var/cache/pip-rocm \
@@ -149,7 +155,7 @@ RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
         "soundfile==${SOUNDFILE_VERSION}" "pillow==${PILLOW_VERSION}" \
         "transformers==${TRANSFORMERS_VERSION}"
 # Diffusion, training and notebook helpers, from PyPI. Pins are the latest that
-# work with torch 2.9.1, transformers 5.5.1 and numpy 1.26: huggingface_hub must
+# work with transformers 5.5.1 and numpy 1.26: huggingface_hub must
 # be 1.32 or newer for diffusers, and 2.x is out of range for transformers.
 # datasets is not in here: 5.x needs pyarrow 24, and pyarrow stays at 17.
 ARG HUGGINGFACE_HUB_VERSION=1.33.0
@@ -169,6 +175,9 @@ RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
 # Check that the stack imports (no GPU is needed for that)
 RUN python -c "import numpy, pyarrow, soundfile, PIL, transformers, torch, torchvision, torchaudio, diffusers, accelerate, matplotlib, kagglehub; print('torch', torch.__version__, 'hip', torch.version.hip, '| transformers', transformers.__version__, '| diffusers', diffusers.__version__, '| pyarrow', pyarrow.__version__)" \
  && pip check
+
+# --------------------------------------------------------------------------
+FROM rocm-python AS rocm
 
 # Claude Code, installed for the user (lands in ~/.local/bin). Kept last so
 # changing CLAUDE_REFRESH ("run.sh --update") only rebuilds this layer.
@@ -413,6 +422,91 @@ USER ${USERNAME}
 WORKDIR /home/${USERNAME}
 
 # Claude Code, as in the bash target
+RUN echo "claude refresh: ${CLAUDE_REFRESH}" \
+ && curl -fsSL https://claude.ai/install.sh | bash \
+ && claude --version
+
+COPY config/claude-code/ /etc/claude-code/
+
+WORKDIR ${HOME}/work
+
+# --------------------------------------------------------------------------
+FROM base AS hailodfc
+
+ARG USERNAME=agent
+ARG CLAUDE_REFRESH=0
+ARG TARGETARCH
+USER root
+RUN [ "${TARGETARCH}" = amd64 ] || { echo "hailo dataflowcompiler/yolo: amd64 (AMD ROCm))" >&2; exit 1; }
+
+WORKDIR /hailo
+COPY hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl /hailo/
+
+# The venv is created as the agent user (python3 comes from base), so the user
+# can install into it later.
+USER ${USERNAME}
+ARG UID=1000
+ARG GID=1000
+ENV PATH=${HOME}/venv/bin:${PATH} \
+    PIP_RETRIES=10 \
+    PIP_TIMEOUT=300
+RUN python3 -m venv "${HOME}/venv" \
+ && "${HOME}/venv/bin/pip" --version
+RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
+    PIP_CACHE_DIR=/var/cache/pip-rocm \
+    python3 -m pip install --prefer-binary --only-binary=:all: \
+        /hailo/hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl
+WORKDIR ${HOME}/work
+
+# --------------------------------------------------------------------------
+FROM rocm-python AS ultralytics
+
+ARG USERNAME=agent
+ARG CLAUDE_REFRESH=0
+ARG TARGETARCH
+USER root
+RUN [ "${TARGETARCH}" = amd64 ] || { echo "hailo dataflowcompiler/yolo: amd64 (AMD ROCm))" >&2; exit 1; }
+
+USER ${USERNAME}
+WORKDIR /hailo
+ARG UID=1000
+ARG GID=1000
+ENV PIP_CONSTRAINT=/etc/pip-constraints-rocm.txt
+RUN --mount=type=cache,target=/var/cache/pip-rocm,uid=${UID},gid=${GID} \
+    PIP_CACHE_DIR=/var/cache/pip-rocm \
+    python3 -m pip install --prefer-binary --only-binary=:all: \
+        opencv-python-headless \
+        onnxruntime \
+        onnxslim \
+        onnx \
+        faster-coco-eval \
+        numpy \
+        scipy \
+        pandas \
+        plotly \
+        polars \
+        matplotlib \
+        pyyaml \
+        pillow \
+        psutil \
+        requests \
+        ultralytics
+
+USER root
+RUN apt update && apt -y --no-install-recommends install \
+        libgstreamer1.0-dev \
+        libgstreamer-plugins-base1.0-dev \
+        libgstreamer-plugins-bad1.0-dev \
+        gstreamer1.0-libcamera \
+        gir1.2-gstreamer-1.0 \
+        libgirepository1.0-dev \
+        libcairo2-dev \
+        libglib2.0-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Claude Code and the system-wide instructions, as in the rocm target. Last, so
+# a CLAUDE_REFRESH or config change rebuilds only these layers.
+USER ${USERNAME}
 RUN echo "claude refresh: ${CLAUDE_REFRESH}" \
  && curl -fsSL https://claude.ai/install.sh | bash \
  && claude --version
