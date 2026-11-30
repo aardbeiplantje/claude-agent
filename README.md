@@ -124,6 +124,7 @@ The user has passwordless `sudo` inside the containers.
 | `WORKSPACE`     | `$PWD`                                  |
 | `IMAGE_REPO`    | `claude-agent`                          |
 | `IMAGE`         | `$IMAGE_REPO:rocm`, `:bash`, `:dev`, `:arduino`, `:android`, `:web`, `:hailo`, `:hailodfc`, `:ultralytics` |
+| `TZ`            | this host's timezone (from `TZ`, `/etc/localtime` or `/etc/timezone`); passed into the container so its clock matches the host |
 | `DOCKER_PLATFORM` | this host's `linux/amd64` or `linux/arm64` (`rocm`, `android`, `hailodfc` and `ultralytics` refuse arm64; `hailo` refuses amd64) |
 | `PORTS`         | none (space-separated ports to publish on `127.0.0.1`; `--port N` does one) |
 | `NAME`          | `claude-agent-<workspace>`              |

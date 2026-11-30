@@ -82,6 +82,8 @@
 #   NRF_IDS        nRF52840 vid:pid list         (default: "1915:521f 1915:522a", the Nordic DFU bootloader and the running sniffer)
 #   BLUETOOTH      1 gives Bluetooth access (host network), 0 doesn't (default: 1 for dev/arduino, 0 otherwise)
 #   CAMERA         1 passes the camera nodes (both ports), 0 doesn't (default: 1 for hailo, 0 otherwise)
+#   TZ             timezone inside the container, e.g. Europe/Brussels
+#                                                 (default: this host's, from TZ, /etc/localtime or /etc/timezone)
 #   AGENT_USER     user name inside the image        (default: agent)
 #   BUILDER        buildx builder to build with      (default: the active one)
 #   DOCKER_ARGS    extra "docker run" arguments, word-split
@@ -391,6 +393,20 @@ done
 # Optional extras
 [ -f "$HOME/.gitconfig" ] && args+=(-v "$HOME/.gitconfig:$container_home/.gitconfig:ro")
 [ -n "${ANTHROPIC_API_KEY:-}" ] && args+=(-e ANTHROPIC_API_KEY)
+
+# Timezone: the host's, so logs and file times match the host clock. TZ from the
+# environment wins; otherwise the zone /etc/localtime (or /etc/timezone) names.
+host_tz=${TZ:-}
+if [ -z "$host_tz" ] && [ -L /etc/localtime ]; then
+    link=$(readlink -f /etc/localtime)
+    case "$link" in
+        */zoneinfo/*) host_tz=${link#*/zoneinfo/} ;;
+    esac
+fi
+if [ -z "$host_tz" ] && [ -r /etc/timezone ]; then
+    host_tz=$(tr -d '[:space:]' </etc/timezone)
+fi
+[ -n "$host_tz" ] && args+=(-e "TZ=$host_tz")
 
 # ssh-agent: the socket is mounted, never the keys. The container user has
 # your UID, so it can use the socket.

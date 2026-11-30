@@ -49,7 +49,7 @@ RUN rm -f /etc/dpkg/dpkg.cfg.d/excludes \
         libdbi-perl libdbd-sqlite3-perl libtext-csv-perl libyaml-libyaml-perl \
         libmoose-perl libreadonly-perl \
         time man-db manpages tmux vim-tiny gawk psmisc moreutils bc ncdu \
-        entr direnv \
+        entr direnv tzdata \
  && { apt-cache show ltrace >/dev/null 2>&1 \
         && apt-get install -y --no-install-recommends ltrace \
         || echo "ltrace is not in this release: skipped" >&2; } \
