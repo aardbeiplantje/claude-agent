@@ -27,7 +27,13 @@ containers is `config/claude-code/AGENTS.md`, a different file.
   The build fails without it.
 - `rocm` and `ultralytics` pin torch, torchvision, torchaudio and triton to the ROCm 10.2.0
   builds (`TORCH_*`, `TRITON_VERSION` in the Dockerfile, `config/pip-constraints-rocm.txt`).
-  Change all of them together.
+  Change all of them together. The gfx1151 kernels come from `amd-torch-device-gfx1151` and
+  `amd-torchvision-device-gfx1151`, named explicitly. The `torch[gfx1151]` extras did not
+  install them, and torch then fails with `hipErrorInvalidKernelFile`.
+- `timm` needs torch and torchvision, so it goes only in the `ultralytics` image. `hailodfc`
+  has no torch, and installing timm there would pull PyPI's CUDA build.
+- `hailodfc` installs `onnxslim` with the compiler wheel, pinning `onnx==1.16.0`, and runs
+  `pip check`. `onnxslim` depends on an unpinned `onnx`, so it must not be installed alone.
 - `hailo` is arm64 only and built on `debian:trixie-slim` (the Raspberry Pi OS release
   its Hailo packages are built for, trixie). `run.sh` refuses it on amd64 and on any host whose
   device-tree model is not a Raspberry Pi 5.
