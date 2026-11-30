@@ -550,6 +550,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
         fonts-noto-core fonts-noto-color-emoji fonts-liberation \
+        libnet-ssleay-perl libcrypt-openssl-rsa-perl libauthen-pam-perl qrencode \
  && rm -rf /var/lib/apt/lists/*
 
 ARG TARGETARCH
