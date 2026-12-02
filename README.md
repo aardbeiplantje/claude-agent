@@ -4,7 +4,7 @@ Claude Code in a container, in independent images built from one Dockerfile:
 
 | Image                  | Base                           | Adds                                   |
 |------------------------|--------------------------------|-----------------------------------------|
-| `claude-agent:rocm`    | `rocm/dev-ubuntu-24.04:latest` | Rust (rustup), Python venv `~/venv` (torch/torchvision/torchaudio ROCm wheels from TheRock, pinned by `config/pip-constraints-rocm.txt` so no CUDA build can replace them; transformers, diffusers, accelerate, matplotlib, tensorboard, kagglehub, pybind11, pyarrow, soundfile, Pillow, numpy), Claude Code |
+| `claude-agent:rocm`    | `rocm/dev-ubuntu-24.04:latest` | Rust (rustup), libjpeg-turbo8, libjpeg-dev, libpng16-16t64 and libpng-dev, Python venv `~/venv` (torch/torchvision/torchaudio ROCm wheels from TheRock, pinned by `config/pip-constraints-rocm.txt` so no CUDA build can replace them; transformers, diffusers, accelerate, matplotlib, tensorboard, kagglehub, pybind11, pyarrow, soundfile, Pillow, numpy), Claude Code |
 | `claude-agent:bash`    | `ubuntu:24.04`                 | Claude Code (basic: the general dev tools only) |
 | `claude-agent:dev`     | `ubuntu:24.04`                 | Rust (rustup), Node.js, Go, rtl-sdr, Claude Code |
 | `claude-agent:arduino` | `ubuntu:24.04`                 | arduino-cli, ESP32 core, usb_logger, Claude Code |

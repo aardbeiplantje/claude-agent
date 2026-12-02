@@ -109,6 +109,16 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile default --default-to
  && "${HOME}/.cargo/bin/cargo" --version
 ENV PATH=${HOME}/.cargo/bin:${PATH}
 
+# libjpeg and libpng runtimes and headers (libjpeg-dev, libpng-dev), for Pillow
+# and other image packages that build against them from source. ultralytics
+# builds on this stage too.
+ARG USERNAME=agent
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libjpeg-turbo8 libjpeg-dev libpng16-16t64 libpng-dev \
+ && rm -rf /var/lib/apt/lists/*
+USER ${USERNAME}
+
 # Python venv for the agent user with torch and the Hugging Face / data tools.
 # torch, torchvision, torchaudio and triton are the ROCm 10.2.0 wheels from AMD's
 # index (TORCH_INDEX): torch 2.15.0, torchvision 0.29.2 (needs torch 2.14 or
