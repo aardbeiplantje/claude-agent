@@ -6,7 +6,7 @@ Claude Code in a container, in independent images built from one Dockerfile:
 |------------------------|--------------------------------|-----------------------------------------|
 | `claude-agent:rocm`    | `rocm/dev-ubuntu-24.04:latest` | Rust (rustup), libjpeg-turbo8, libjpeg-dev, libpng16-16t64 and libpng-dev, Python venv `~/venv` (torch/torchvision/torchaudio ROCm wheels from TheRock, pinned by `config/pip-constraints-rocm.txt` so no CUDA build can replace them; transformers, diffusers, accelerate, matplotlib, tensorboard, kagglehub, pybind11, pyarrow, soundfile, Pillow, numpy), Claude Code |
 | `claude-agent:bash`    | `ubuntu:24.04`                 | Claude Code (basic: the general dev tools only) |
-| `claude-agent:dev`     | `ubuntu:24.04`                 | Rust (rustup), Node.js, Go, rtl-sdr, Claude Code |
+| `claude-agent:dev`     | `ubuntu:24.04`                 | Rust (rustup), Node.js, Go, rtl-sdr, qemu-system-arm (amd64 only), Claude Code |
 | `claude-agent:arduino` | `ubuntu:24.04`                 | arduino-cli, ESP32 core, usb_logger, Claude Code |
 | `claude-agent:android` | `ubuntu:24.04`                 | JDK 17, Android SDK (platform, build-tools, adb), Gradle, Claude Code |
 | `claude-agent:web`     | `ubuntu:24.04`                 | Node.js LTS (npm), Playwright with Firefox, fonts, Perl auth modules (Net::SSLeay, Crypt::OpenSSL::RSA, Authen::PAM), qrencode, Claude Code |
@@ -16,7 +16,7 @@ Claude Code in a container, in independent images built from one Dockerfile:
 
 Platforms: `rocm`, `android`, `hailodfc` and `ultralytics` are amd64 only. `hailo` is arm64 only. `bash`, `dev`, `arduino` and `web` build for amd64 and arm64. A build uses the host's architecture (`DOCKER_PLATFORM` overrides it), so an arm64 machine builds only arm64 images and an amd64 machine only amd64 ones.
 
-None depends on the others. All include python3 (pip, venv, pipx, `python` alias), perl, lua 5.4 / luajit (luarocks), gcc/g++, clang (clang-format, clang-tidy, lld), cmake, ninja, make, autotools, ccache, bear, gdb, valgrind, strace, common -dev libraries (openssl, zlib, ffi, sqlite), ripgrep, fd, shellcheck, shfmt, git-lfs and basic network tools. The `rocm` and `dev` images also have Rust (`rustc`, `cargo`, `clippy`, `rustfmt`, stable via rustup), and the `dev` image has Node.js/npm, Go and rtl-sdr (Ubuntu packages). Both run as a non-root user that matches your host
+None depends on the others. All include python3 (pip, venv, pipx, `python` alias), perl, lua 5.4 / luajit (luarocks), gcc/g++, clang (clang-format, clang-tidy, lld), cmake, ninja, make, autotools, ccache, bear, gdb, valgrind, strace, common -dev libraries (openssl, zlib, ffi, sqlite), ripgrep, fd, shellcheck, shfmt, git-lfs and basic network tools. The `rocm` and `dev` images also have Rust (`rustc`, `cargo`, `clippy`, `rustfmt`, stable via rustup), and the `dev` image has Node.js/npm, Go and rtl-sdr (Ubuntu packages), and qemu-system-arm on amd64 only (not installed on arm64). Both run as a non-root user that matches your host
 UID/GID, so files they write in your workspace stay yours.
 
 ## Usage
@@ -25,7 +25,7 @@ UID/GID, so files they write in your workspace stay yours.
 cd ~/rocm-hip.git
 ~/claude-agent/run.sh             # claude in the ROCm image (builds it on first run)
 ~/claude-agent/run.sh --bash      # claude in the basic image (general dev tools, no Rust/Node/Go)
-~/claude-agent/run.sh --dev       # claude in the full dev image (Rust, Node.js, Go, rtl-sdr)
+~/claude-agent/run.sh --dev       # claude in the full dev image (Rust, Node.js, Go, rtl-sdr, qemu-system-arm)
 ~/claude-agent/run.sh --arduino   # claude in the arduino image
 ~/claude-agent/run.sh --android   # claude in the android image
 ~/claude-agent/run.sh --web       # claude in the web image (Node.js, Playwright + Firefox)
