@@ -9,7 +9,7 @@ Claude Code in a container, in independent images built from one Dockerfile:
 | `claude-agent:dev`     | `ubuntu:24.04`                 | Rust (rustup), Node.js, Go, rtl-sdr, qemu-system-arm (amd64 only), Claude Code |
 | `claude-agent:arduino` | `ubuntu:24.04`                 | arduino-cli, ESP32 core, usb_logger, Claude Code |
 | `claude-agent:android` | `ubuntu:24.04`                 | JDK 17, Android SDK (platform, build-tools, adb), Gradle, Claude Code |
-| `claude-agent:web`     | `ubuntu:24.04`                 | Node.js LTS (npm), Playwright with Firefox, fonts, Perl auth modules (Net::SSLeay, Crypt::OpenSSL::RSA, Authen::PAM), qrencode, Claude Code |
+| `claude-agent:web`     | `ubuntu:24.04`                 | Node.js LTS (npm), Playwright with Firefox, fonts, Perl auth modules (Net::SSLeay, Crypt::OpenSSL::RSA, Authen::PAM), JSON::XS, WWW::Curl, qrencode, Claude Code |
 | `claude-agent:hailo`   | `debian:trixie-slim`           | Raspberry Pi 5 + Hailo-8 runtime: HailoRT, TAPPAS, GStreamer, libcamera, Claude Code (arm64 only) |
 | `claude-agent:hailodfc` | `rocm/dev-ubuntu-24.04:latest` | Hailo Dataflow Compiler 3.34.0 (ONNX to `.hef`), from the vendor wheel in this directory (git-ignored), with onnxslim (onnx pinned to the compiler's 1.16.0) and Claude Code |
 | `claude-agent:ultralytics` | `rocm` (`rocm-python` stage) | YOLO training on the ROCm GPU: ultralytics, timm, OpenCV, ONNX export tools (onnx, onnxsim, onnxslim), Claude Code |
