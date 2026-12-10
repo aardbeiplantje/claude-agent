@@ -1,6 +1,6 @@
 # The final targets share one "base" stage. bash, dev, arduino and web build for
-# linux/amd64 and linux/arm64 (TARGETARCH); rocm and android are amd64 only, and
-# hailo is arm64 only (Raspberry Pi 5).
+# linux/amd64 and linux/arm64 (TARGETARCH); rocm, android and espidf are amd64
+# only, and hailo is arm64 only (Raspberry Pi 5).
 #
 #   rocm     ROCm dev image + Rust (rustup) + Python venv (torch from TheRock) + Claude Code
 #            (BASE_IMAGE=rocm/dev-ubuntu-24.04)
@@ -9,6 +9,8 @@
 #            (BASE_IMAGE=ubuntu:24.04)
 #   arduino  Ubuntu + arduino-cli + ESP32 core + usb_logger (USB power meters)
 #            + Claude Code (BASE_IMAGE=ubuntu:24.04)
+#   espidf   Ubuntu + ESP-IDF (pinned release, idf.py, toolchains for
+#            ESP_IDF_TARGETS) + Claude Code (BASE_IMAGE=ubuntu:24.04, amd64 only)
 #   android  Ubuntu + JDK 17 + Android SDK (platform, build-tools, platform-tools)
 #            + Gradle + Claude Code (BASE_IMAGE=ubuntu:24.04)
 #   web      Ubuntu + Node.js (LTS) + Playwright with Firefox (for checking web UIs)
@@ -330,6 +332,41 @@ RUN echo "claude refresh: ${CLAUDE_REFRESH}" \
 # System-wide Claude Code instructions (managed policy location, under /etc, so
 # the ~/.claude volume does not hide them). CLAUDE.md imports AGENTS.md. Copied
 # last, so editing them only rebuilds this layer in each image.
+COPY config/claude-code/ /etc/claude-code/
+
+WORKDIR ${HOME}/work
+
+# --------------------------------------------------------------------------
+FROM base AS espidf
+
+# ESP-IDF from a pinned release tag, cloned into ~/esp/esp-idf, with the toolchains
+# for ESP_IDF_TARGETS installed under ~/.espressif (both in the image, as with the
+# arduino target). amd64 only: run.sh and docker-bake.hcl refuse arm64.
+ARG ESP_IDF_VERSION=v6.0.3
+ARG ESP_IDF_TARGETS=esp32,esp32s3
+ARG USERNAME=agent
+USER root
+# openocd (from the ESP-IDF tools) needs libusb
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libusb-1.0-0 \
+ && rm -rf /var/lib/apt/lists/*
+USER ${USERNAME}
+
+RUN git clone --depth 1 --branch "${ESP_IDF_VERSION}" --recursive --shallow-submodules \
+        https://github.com/espressif/esp-idf.git "${HOME}/esp/esp-idf" \
+ && "${HOME}/esp/esp-idf/install.sh" "${ESP_IDF_TARGETS}" \
+ && . "${HOME}/esp/esp-idf/export.sh" \
+ && idf.py --version
+
+# idf.py and the toolchains on PATH in every login and interactive shell
+RUN echo '. "$HOME/esp/esp-idf/export.sh" >/dev/null 2>&1' >> "${HOME}/.bashrc"
+
+# Claude Code last, as in the other targets.
+ARG CLAUDE_REFRESH=0
+RUN echo "claude refresh: ${CLAUDE_REFRESH}" \
+ && curl -fsSL https://claude.ai/install.sh | bash \
+ && claude --version
+
 COPY config/claude-code/ /etc/claude-code/
 
 WORKDIR ${HOME}/work

@@ -6,6 +6,7 @@
 #   ./run.sh --bash             claude in the basic image (general dev tools, Claude Code)
 #   ./run.sh --dev              claude in the full dev image (+ Rust, Node.js, Go, rtl-sdr)
 #   ./run.sh --arduino          claude in the arduino-cli/ESP32 image instead
+#   ./run.sh --espidf           claude in the ESP-IDF image (idf.py, x86_64 only)
 #   ./run.sh --android          claude in the Android SDK/Gradle image
 #   ./run.sh --web              claude in the web image (Node.js, Playwright + Firefox)
 #   ./run.sh --hailo            claude in the Hailo-8 image (hailortcli, TAPPAS, GStreamer, libcamera);
@@ -57,15 +58,15 @@
 # HCI socket, and seccomp=unconfined in case Docker's default profile blocks
 # AF_BLUETOOTH. Keep bluetoothd running on the host. Opt-out with --no-bluetooth.
 #
-# run.sh options (--rocm/--bash/--dev/--arduino/--android/--web, --build/--update,
+# run.sh options (--rocm/--bash/--dev/--arduino/--espidf/--android/--web, --build/--update,
 # --[no-]ssh-agent, --[no-]serial, --[no-]usb, --[no-]bluetooth) come first, in any order.
 # "docker buildx bake" on its own builds all images.
 #
 # Environment overrides:
 #   WORKSPACE      host directory to work in        (default: $PWD)
 #   IMAGE_REPO     image repository                  (default: claude-agent)
-#   IMAGE          full image tag                    (default: $IMAGE_REPO:<rocm|bash|dev|arduino|android|web|hailo|hailodfc|ultralytics>)
-#   DOCKER_PLATFORM linux/amd64 or linux/arm64        (default: this host's; rocm, android, hailodfc and ultralytics are amd64 only)
+#   IMAGE          full image tag                    (default: $IMAGE_REPO:<rocm|bash|dev|arduino|espidf|android|web|hailo|hailodfc|ultralytics>)
+#   DOCKER_PLATFORM linux/amd64 or linux/arm64        (default: this host's; rocm, espidf, android, hailodfc and ultralytics are amd64 only)
 #   PORTS          container ports to publish on 127.0.0.1, space-separated
 #                  (default: none; e.g. PORTS="5173 8080" for a dev server)
 #   NAME           container name                    (default: claude-agent-<workspace>)
@@ -73,7 +74,7 @@
 #                  settings, permissions             (default: claude-agent-claude, shared)
 #   SSH_AGENT      1 shares $SSH_AUTH_SOCK, 0 doesn't (default: 1)
 #   SSH_KNOWN_HOSTS 1 also mounts your ~/.ssh/known_hosts read-only (default: 0)
-#   SERIAL         1 allows serial boards, 0 doesn't (default: 1 for arduino, 0 for rocm)
+#   SERIAL         1 allows serial boards, 0 doesn't (default: 1 for arduino and espidf, 0 for rocm)
 #   SERIAL_MAX     device nodes created per serial type (default: 8)
 #   USB            1 allows USB power meters, 0 doesn't (default: 0)
 #   RTLSDR         1 allows RTL-SDR dongles, 0 doesn't (default: 0)
@@ -115,6 +116,7 @@ while [ $# -gt 0 ]; do
         --bash)    flavor=bash ;;
         --dev)     flavor=dev ;;
         --arduino) flavor=arduino ;;
+        --espidf)  flavor=espidf ;;
         --android) flavor=android ;;
         --web)     flavor=web ;;
         --hailo)   flavor=hailo ;;
@@ -170,7 +172,7 @@ esac
 arch=${DOCKER_PLATFORM#linux/}
 if [ "$arch" = arm64 ]; then
     case "$flavor" in
-        rocm|android|hailodfc|ultralytics) echo "run.sh: $flavor is amd64 only; there is no arm64 build" >&2; exit 2 ;;
+        rocm|espidf|android|hailodfc|ultralytics) echo "run.sh: $flavor is amd64 only; there is no arm64 build" >&2; exit 2 ;;
     esac
 fi
 # hailodfc installs a vendor wheel from this directory (git-ignored, not in the
@@ -193,7 +195,7 @@ if [ "$flavor" = hailo ]; then
 fi
 SERIAL_MAX=${SERIAL_MAX:-8}
 if [ -z "$serial" ]; then
-    [ "$flavor" = arduino ] && serial=1 || serial=0
+    { [ "$flavor" = arduino ] || [ "$flavor" = espidf ]; } && serial=1 || serial=0
 fi
 if [ -z "$bluetooth" ]; then
     { [ "$flavor" = dev ] || [ "$flavor" = arduino ]; } && bluetooth=1 || bluetooth=0

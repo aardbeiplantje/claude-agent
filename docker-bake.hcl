@@ -5,6 +5,7 @@
 #   docker buildx bake bash            only claude-agent:bash (basic)
 #   docker buildx bake dev             only claude-agent:dev (full dev: Rust, Node.js, Go, rtl-sdr)
 #   docker buildx bake arduino         only claude-agent:arduino
+#   docker buildx bake espidf          only claude-agent:espidf (x86_64 only)
 #   docker buildx bake android         only claude-agent:android
 #   docker buildx bake web             only claude-agent:web
 #   docker buildx bake hailo           only claude-agent:hailo (Raspberry Pi 5 only, arm64)
@@ -97,6 +98,16 @@ variable "ARDUINO_CORES" {
   default = "esp32:esp32"
 }
 
+variable "ESP_IDF_VERSION" {
+  # ESP-IDF release tag (git), cloned and installed in the espidf image
+  default = "v6.0.3"
+}
+
+variable "ESP_IDF_TARGETS" {
+  # chips whose toolchains install.sh fetches (comma-separated)
+  default = "esp32,esp32s3"
+}
+
 variable "USB_METER_VERSION" {
   # usb-multimeter on PyPI (usb_logger)
   default = "3.0.0"
@@ -134,10 +145,10 @@ group "default" {
 }
 
 # Everything for the platform, loaded into the local image store. On arm64 the
-# amd64-only images (rocm, android) are left out, and hailo (Raspberry Pi 5) is
-# added; on amd64 hailo is left out.
+# amd64-only images (rocm, android, espidf) are left out, and hailo (Raspberry
+# Pi 5) is added; on amd64 hailo is left out.
 group "local" {
-  targets = DOCKER_PLATFORM == "linux/arm64" ? ["bash", "dev", "arduino", "web", "hailo"] : ["rocm", "bash", "dev", "arduino", "android", "web", "hailodfc", "ultralytics"]
+  targets = DOCKER_PLATFORM == "linux/arm64" ? ["bash", "dev", "arduino", "web", "hailo"] : ["rocm", "bash", "dev", "arduino", "espidf", "android", "web", "hailodfc", "ultralytics"]
 }
 
 # Shared settings; the leading underscore marks it as not meant to be built alone
@@ -199,6 +210,18 @@ target "arduino" {
     ARDUINO_CORES       = ARDUINO_CORES
     USB_METER_VERSION   = USB_METER_VERSION
     NRFUTIL_REFRESH     = NRFUTIL_REFRESH
+  }
+}
+
+target "espidf" {
+  inherits = ["_common"]
+  target   = "espidf"
+  platforms = ["linux/amd64"]
+  tags     = ["${IMAGE_REPO}:espidf"]
+  args = {
+    BASE_IMAGE      = UBUNTU_IMAGE
+    ESP_IDF_VERSION = ESP_IDF_VERSION
+    ESP_IDF_TARGETS = ESP_IDF_TARGETS
   }
 }
 

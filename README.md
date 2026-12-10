@@ -8,13 +8,14 @@ Claude Code in a container, in independent images built from one Dockerfile:
 | `claude-agent:bash`    | `ubuntu:24.04`                 | Claude Code (basic: the general dev tools only) |
 | `claude-agent:dev`     | `ubuntu:24.04`                 | Rust (rustup), Node.js, Go, rtl-sdr, qemu-system-arm (amd64 only), Claude Code |
 | `claude-agent:arduino` | `ubuntu:24.04`                 | arduino-cli, ESP32 core, usb_logger, Claude Code |
+| `claude-agent:espidf`  | `ubuntu:24.04`                 | ESP-IDF v6.0.3 (`idf.py`, toolchains for `esp32` and `esp32s3`, cloned and installed at build time), Claude Code (amd64 only) |
 | `claude-agent:android` | `ubuntu:24.04`                 | JDK 17, Android SDK (platform, build-tools, adb), Gradle, Claude Code |
 | `claude-agent:web`     | `ubuntu:24.04`                 | Node.js LTS (npm), Playwright with Firefox, fonts, Perl auth modules (Net::SSLeay, Crypt::OpenSSL::RSA, Authen::PAM), JSON::XS, WWW::Curl, qrencode, Claude Code |
 | `claude-agent:hailo`   | `debian:trixie-slim`           | Raspberry Pi 5 + Hailo-8 runtime: HailoRT, TAPPAS, GStreamer, libcamera, Claude Code (arm64 only) |
 | `claude-agent:hailodfc` | `rocm/dev-ubuntu-24.04:latest` | Hailo Dataflow Compiler 3.34.0 (ONNX to `.hef`), from the vendor wheel in this directory (git-ignored), with onnxslim (onnx pinned to the compiler's 1.16.0) and Claude Code |
 | `claude-agent:ultralytics` | `rocm` (`rocm-python` stage) | YOLO training on the ROCm GPU: ultralytics, timm, OpenCV, ONNX export tools (onnx, onnxsim, onnxslim), Claude Code |
 
-Platforms: `rocm`, `android`, `hailodfc` and `ultralytics` are amd64 only. `hailo` is arm64 only. `bash`, `dev`, `arduino` and `web` build for amd64 and arm64. A build uses the host's architecture (`DOCKER_PLATFORM` overrides it), so an arm64 machine builds only arm64 images and an amd64 machine only amd64 ones.
+Platforms: `rocm`, `espidf`, `android`, `hailodfc` and `ultralytics` are amd64 only. `hailo` is arm64 only. `bash`, `dev`, `arduino` and `web` build for amd64 and arm64. A build uses the host's architecture (`DOCKER_PLATFORM` overrides it), so an arm64 machine builds only arm64 images and an amd64 machine only amd64 ones.
 
 None depends on the others. All include python3 (pip, venv, pipx, `python` alias), perl, lua 5.4 / luajit (luarocks), gcc/g++, clang (clang-format, clang-tidy, lld), cmake, ninja, make, autotools, ccache, bear, gdb, valgrind, strace, common -dev libraries (openssl, zlib, ffi, sqlite), ripgrep, fd, shellcheck, shfmt, git-lfs and basic network tools. The `rocm` and `dev` images also have Rust (`rustc`, `cargo`, `clippy`, `rustfmt`, stable via rustup), and the `dev` image has Node.js/npm, Go and rtl-sdr (Ubuntu packages), and qemu-system-arm on amd64 only (not installed on arm64). Both run as a non-root user that matches your host
 UID/GID, so files they write in your workspace stay yours.
@@ -27,6 +28,7 @@ cd ~/rocm-hip.git
 ~/claude-agent/run.sh --bash      # claude in the basic image (general dev tools, no Rust/Node/Go)
 ~/claude-agent/run.sh --dev       # claude in the full dev image (Rust, Node.js, Go, rtl-sdr, qemu-system-arm)
 ~/claude-agent/run.sh --arduino   # claude in the arduino image
+~/claude-agent/run.sh --espidf    # claude in the ESP-IDF image (amd64)
 ~/claude-agent/run.sh --android   # claude in the android image
 ~/claude-agent/run.sh --web       # claude in the web image (Node.js, Playwright + Firefox)
 ~/claude-agent/run.sh --hailodfc    # claude in the Hailo Dataflow Compiler image (amd64; needs the wheel here)
@@ -34,7 +36,7 @@ cd ~/rocm-hip.git
 ```
 
 - The current directory is mounted at `/work/<dirname>` (a trailing `.git` is dropped).
-- `--rocm` (default), `--bash`, `--dev`, `--arduino`, `--android`, `--web`, `--hailo`, `--hailodfc` or `--ultralytics` selects the image.
+- `--rocm` (default), `--bash`, `--dev`, `--arduino`, `--espidf`, `--android`, `--web`, `--hailo`, `--hailodfc` or `--ultralytics` selects the image.
 - `--build` rebuilds the selected image, reusing the build cache.
 - `--update` pulls a fresh base image and reinstalls the latest Claude Code. If the base didn't change, only the Claude Code layer is rebuilt.
 - After those options, arguments starting with `-` go to `claude` (`./run.sh --continue`). Anything else runs as a command (`./run.sh --arduino bash`).
@@ -57,7 +59,9 @@ Overridable variables: `DOCKER_PLATFORM` (`linux/amd64` in bake; `run.sh` uses t
 `TORCH_INDEX`, `TORCH_VERSION`, `TORCHVISION_VERSION` and `TORCHAUDIO_VERSION` and `TRITON_VERSION` (the rocm
 and ultralytics images' ROCm 10.2.0 wheels, from `TORCH_INDEX`; change them together with
 `config/pip-constraints-rocm.txt`),
-`ARDUINO_CORES` (e.g. `"esp32:esp32 arduino:avr"`), `USB_METER_VERSION` (the
+`ARDUINO_CORES` (e.g. `"esp32:esp32 arduino:avr"`), `ESP_IDF_VERSION` (the ESP-IDF
+release tag, e.g. `v6.0.3`) and `ESP_IDF_TARGETS` (chips whose toolchains are installed,
+comma-separated, default `esp32,esp32s3`), `USB_METER_VERSION` (the
 `usb-multimeter` release on PyPI), and for the android image `ANDROID_CMDLINE_TOOLS` (the
 build number in the command-line tools zip), `ANDROID_PLATFORM`, `ANDROID_BUILD_TOOLS` and
 `GRADLE_VERSION`. Set
@@ -75,7 +79,7 @@ every project on that machine. On a Raspberry Pi 5 (or any arm64 machine), put
 `export DOCKER_PLATFORM=linux/arm64` in your shell profile, then `docker buildx bake --pull bash`
 builds the arm64 image. To use a different platform for one project only, set it with direnv
 (`.envrc`) or on the command line. Building arm64 on an amd64 host needs binfmt/qemu and is slow.
-`rocm`, `android`, `hailodfc` and `ultralytics` are amd64 only, `hailo` is arm64 only, and `run.sh` refuses them on the other architecture.
+`rocm`, `espidf`, `android`, `hailodfc` and `ultralytics` are amd64 only, `hailo` is arm64 only, and `run.sh` refuses them on the other architecture.
 
 With a `docker-container` builder, every build exports the image as a tarball and loads it
 into Docker, and the builder keeps its own cache that BuildKit garbage-collects. The ROCm
@@ -123,16 +127,16 @@ The user has passwordless `sudo` inside the containers.
 |-----------------|-----------------------------------------|
 | `WORKSPACE`     | `$PWD`                                  |
 | `IMAGE_REPO`    | `claude-agent`                          |
-| `IMAGE`         | `$IMAGE_REPO:rocm`, `:bash`, `:dev`, `:arduino`, `:android`, `:web`, `:hailo`, `:hailodfc`, `:ultralytics` |
+| `IMAGE`         | `$IMAGE_REPO:rocm`, `:bash`, `:dev`, `:arduino`, `:espidf`, `:android`, `:web`, `:hailo`, `:hailodfc`, `:ultralytics` |
 | `TZ`            | this host's timezone (from `TZ`, `/etc/localtime` or `/etc/timezone`); passed into the container so its clock matches the host |
-| `DOCKER_PLATFORM` | this host's `linux/amd64` or `linux/arm64` (`rocm`, `android`, `hailodfc` and `ultralytics` refuse arm64; `hailo` refuses amd64) |
+| `DOCKER_PLATFORM` | this host's `linux/amd64` or `linux/arm64` (`rocm`, `espidf`, `android`, `hailodfc` and `ultralytics` refuse arm64; `hailo` refuses amd64) |
 | `PORTS`         | none (space-separated ports to publish on `127.0.0.1`; `--port N` does one) |
 | `NAME`          | `claude-agent-<workspace>`              |
 | `CLAUDE_VOLUME` | `claude-agent-claude`                   |
 | `AGENT_USER`    | `agent`                                 |
 | `SSH_AGENT`     | `1` (share `$SSH_AUTH_SOCK`)            |
 | `SSH_KNOWN_HOSTS` | `0` (`1` mounts your known_hosts)     |
-| `SERIAL`        | `1` for arduino, `0` for rocm           |
+| `SERIAL`        | `1` for arduino and espidf, `0` for rocm |
 | `SERIAL_MAX`    | `8` nodes per serial type               |
 | `USB`           | `0` (`1` allows USB power meters)       |
 | `RTLSDR`        | `0` (`1` allows RTL-SDR dongles; implies `USB`) |
@@ -141,6 +145,17 @@ The user has passwordless `sudo` inside the containers.
 | `NRF_IDS`       | `1915:521f 1915:522a` (nRF52840 bootloader and sniffer vid:pid list) |
 | `BUILDER`       | active buildx builder                   |
 | `DOCKER_ARGS`   | extra `docker run` arguments            |
+
+## Example: build and flash an ESP-IDF project
+
+The espidf image is amd64 only. Serial boards are allowed by default, as for arduino:
+
+```sh
+./run.sh --espidf
+idf.py set-target esp32s3        # in a project directory; the shell has export.sh sourced
+idf.py build
+idf.py -p /dev/ttyUSB0 flash monitor
+```
 
 ## Example: compile and flash an ESP32 sketch
 
