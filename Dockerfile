@@ -352,14 +352,20 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 USER ${USERNAME}
 
+# export.sh finds IDF_PATH from its own location only under bash (under dash it
+# fails with "Could not automatically detect IDF_PATH"), so these steps run in bash.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN git clone --depth 1 --branch "${ESP_IDF_VERSION}" --recursive --shallow-submodules \
         https://github.com/espressif/esp-idf.git "${HOME}/esp/esp-idf" \
  && "${HOME}/esp/esp-idf/install.sh" "${ESP_IDF_TARGETS}" \
- && . "${HOME}/esp/esp-idf/export.sh" \
+ && export IDF_PATH="${HOME}/esp/esp-idf" \
+ && . "${IDF_PATH}/export.sh" \
  && idf.py --version
 
 # idf.py and the toolchains on PATH in every login and interactive shell
-RUN echo '. "$HOME/esp/esp-idf/export.sh" >/dev/null 2>&1' >> "${HOME}/.bashrc"
+RUN echo 'export IDF_PATH="$HOME/esp/esp-idf"' >> "${HOME}/.bashrc" \
+ && echo '. "$IDF_PATH/export.sh" >/dev/null 2>&1' >> "${HOME}/.bashrc"
+SHELL ["/bin/sh", "-c"]
 
 # Claude Code last, as in the other targets.
 ARG CLAUDE_REFRESH=0
