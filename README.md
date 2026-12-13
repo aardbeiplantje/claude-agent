@@ -41,6 +41,28 @@ cd ~/rocm-hip.git
 - `--update` pulls a fresh base image and reinstalls the latest Claude Code. If the base didn't change, only the Claude Code layer is rebuilt.
 - After those options, arguments starting with `-` go to `claude` (`./run.sh --continue`). Anything else runs as a command (`./run.sh --arduino bash`).
 
+### Options
+
+All options come before the arguments above and can be given in any order. Defaults are for when neither the flag nor its environment variable is set.
+
+| Option | Effect |
+|--------|--------|
+| `--build` / `--update` | Rebuild the image (cache kept) / pull a fresh base, reinstall Claude Code, rebuild |
+| `--ssh-agent` / `--no-ssh-agent` | Share your ssh-agent (default: shared) |
+| `--serial` / `--no-serial` | Allow USB serial boards (default: on for `--arduino` and `--espidf`) |
+| `--usb` / `--no-usb` | Allow USB power meters (default: off) |
+| `--rtlsdr` / `--no-rtlsdr` | Allow RTL-SDR dongles (default: off; implies `--usb`) |
+| `--nrf-sniffer` / `--no-nrf-sniffer` | Allow nRF52840 dongles (default: off; implies `--usb`) |
+| `--bluetooth` / `--no-bluetooth` | Bluetooth HCI access with host networking (default: on for `--dev` and `--arduino`) |
+| `--camera` / `--no-camera` | Pass the camera nodes for libcamera (default: on for `--hailo`) |
+| `--port N` | Publish container port N on `127.0.0.1`; repeatable. Not usable with `--hailo`, or with Bluetooth on (see below) |
+| `--restart POLICY` | Keep the container across reboots: `no`, `always`, `unless-stopped`, `on-failure[:N]`. Runs detached (`-d`), without `--rm` |
+| `--force` | Replace the existing container of this project with the one started now. `~/.claude` and the workspace are kept |
+
+`--port` and Bluetooth conflict: Bluetooth uses host networking, and Docker refuses `-p` with it, so `run.sh --dev --port 8080` (Bluetooth on by default) fails. Use `--no-bluetooth` (or `BLUETOOTH=0`) with `--port`. This hasn't been tested on a Docker host.
+
+Every container is named after its project (`NAME`), so only one runs per project directory; `--force` replaces it.
+
 ## Building
 
 The build is defined in `docker-bake.hcl`. `run.sh` builds the image it needs, or run bake directly:
@@ -116,6 +138,8 @@ docker buildx bake --builder default
   ```
 
   Not tested on hardware yet.
+- **Bluetooth** (on by default for `--dev` and `--arduino`; `--bluetooth` or `BLUETOOTH=1` for any image, `--no-bluetooth` or `BLUETOOTH=0` to turn it off): HCI adapters such as `hci0` exist only in the host's network namespace, so the container runs with `--network host`. That drops its network isolation. It also gets `NET_ADMIN` and `NET_RAW` for raw HCI sockets, `seccomp=unconfined` in case Docker's default profile blocks `AF_BLUETOOTH`, and the `bluetooth` group (GID 109 on the machine this was written on; `run.sh` hard-codes it, so check yours with `getent group bluetooth`). `bluetoothd` must run on the host. Because of host networking, `--port` can't be used with Bluetooth on (see [Options](#options)).
+- **Cameras** (`--camera` or `CAMERA=1`; on by default for `--hailo`): passes `/dev/video*`, `/dev/media*`, `/dev/v4l-subdev*` and `/dev/dma_heap/*`, and mounts the host's `/run/udev` read-only, since libcamera reads camera properties from the udev database there. Set `CAMERA_DEBUG=1` to turn on libcamera's log when a camera isn't found.
 - **Both:** Claude's login and settings persist in the shared Docker volume `claude-agent-claude` (`CLAUDE_CONFIG_DIR=/home/agent/.claude`), so you log in once. That includes `settings.json`, so permissions you save as user settings with `/permissions` stick across runs (project-level ones go to `.claude/` in the workspace, which is your own directory). Set `CLAUDE_VOLUME=$HOME/.claude-agent` (an absolute path) to use a host directory instead, so you can edit the settings from the host. `/tmp` and `/var/tmp` are tmpfs. Your `~/.gitconfig` is mounted read-only if present, and `ANTHROPIC_API_KEY` is passed through if set.
 - **ssh-agent:** if `SSH_AUTH_SOCK` is set, the agent's socket is mounted (not your keys), so `git` and `ssh` inside can use your keys. `GIT_SSH_COMMAND` is set to `ssh -o StrictHostKeyChecking=accept-new` (override by exporting your own) so new hosts are accepted without a prompt (a changed host key still fails). Your host `known_hosts` is deliberately not mounted, because one stale entry there would block every push; set `SSH_KNOWN_HOSTS=1` to mount it read-only anyway. Turn it off with `--no-ssh-agent` or `SSH_AGENT=0`. This is Linux-only: on Docker Desktop for Mac the host socket path can't be mounted.
 
@@ -139,6 +163,9 @@ The user has passwordless `sudo` inside the containers.
 | `SERIAL`        | `1` for arduino and espidf, `0` for rocm |
 | `SERIAL_MAX`    | `8` nodes per serial type               |
 | `USB`           | `0` (`1` allows USB power meters)       |
+| `BLUETOOTH`     | `1` for dev and arduino, `0` otherwise (`1` gives Bluetooth access with host networking) |
+| `CAMERA`        | `1` for hailo, `0` otherwise (`1` passes the camera nodes) |
+| `CAMERA_DEBUG`  | `0` (`1` turns on libcamera's log)      |
 | `RTLSDR`        | `0` (`1` allows RTL-SDR dongles; implies `USB`) |
 | `RTLSDR_IDS`    | `0bda:2838 0bda:2832` (RTL2832U vid:pid list) |
 | `NRF_SNIFFER`   | `0` (`1` allows nRF52840 dongles; implies `USB`) |
@@ -182,7 +209,7 @@ usb_logger log --id 2e3c:5558 --duration 60s -o power.csv
   udev rule isn't needed. `usb-meter-nodes` finds each supported meter in `/sys` and mknods
   `/dev/bus/usb/<bus>/<dev>` (char 189, minor `(bus-1)*128 + (dev-1)`, group `dialout`). It
   runs at container start. After replugging a meter, run `usb-meter-nodes` again.
-  `USB_METER_IDS="vid:pid ..."` changes which meters it looks for.
+  `USB_METER_IDS` (read inside the container; `run.sh` doesn't pass it, so add it with `DOCKER_ARGS="-e USB_METER_IDS=vid:pid"`, one ID with no spaces) changes which meters it looks for.
 - The kernel's `usb-storage` and `FAT` driver also claim the FNB58's mass-storage interface.
   That's the meter's built-in log (CFN format), not the data `usb_logger` reads, and it's
   unrelated to the container.
