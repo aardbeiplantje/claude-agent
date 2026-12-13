@@ -200,6 +200,27 @@ fi
 if [ -z "$bluetooth" ]; then
     { [ "$flavor" = dev ] || [ "$flavor" = arduino ]; } && bluetooth=1 || bluetooth=0
 fi
+# A host with no Bluetooth controller gives the container nothing, and the
+# cause is on the host (the usual one: the firmware package is missing, so the
+# driver binds but the controller never comes up). Warn, don't stop.
+if [ "$bluetooth" = 1 ]; then
+    bt_missing=0
+    if command -v btmgmt >/dev/null 2>&1; then
+        bt_info=$(btmgmt info 2>/dev/null || true)
+        if [ -n "$bt_info" ]; then
+            if [[ "$bt_info" == *"0 items"* ]]; then bt_missing=1; fi
+        elif ! compgen -G '/sys/class/bluetooth/hci*' >/dev/null; then
+            bt_missing=1
+        fi
+    elif ! compgen -G '/sys/class/bluetooth/hci*' >/dev/null; then
+        bt_missing=1
+    fi
+    if [ "$bt_missing" = 1 ]; then
+        echo "run.sh: warning: no Bluetooth controller is up on this host, so the container gets none." >&2
+        echo "  on the host: sudo btmgmt info; sudo dmesg -T | grep -i -E 'firmware|btusb|hci'" >&2
+        echo "  'Failed to load firmware' means the firmware package is missing (Ubuntu: linux-firmware)" >&2
+    fi
+fi
 if [ -z "$camera" ]; then
     [ "$flavor" = hailo ] && camera=1 || camera=0
 fi
