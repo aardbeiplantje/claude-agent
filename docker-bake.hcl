@@ -36,7 +36,7 @@ variable "DOCKER_PLATFORM" {
 
 variable "ROCM_IMAGE" {
   # Pin to a digest or ROCm version tag for reproducible builds.
-  default = "rocm/dev-ubuntu-24.04:latest"
+  default = "rocm/dev-ubuntu-24.04:10.2.0-full@sha256:21801c0ba1bc4aba31f81ab11fe576c43daa7f2c7f42bac7baaa4d2f75273f86"
 }
 
 variable "UBUNTU_IMAGE" {
