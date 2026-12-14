@@ -41,7 +41,7 @@ RUN rm -f /etc/dpkg/dpkg.cfg.d/excludes \
         python3-dev python3-pip python3-venv \
         librsvg2-bin python3-cairosvg fonts-dejavu-core fontconfig \
         ripgrep fd-find file tree zip unzip xz-utils rsync wget patch \
-        diffutils procps htop strace lsof git-lfs \
+        diffutils procps htop strace lsof git-lfs poppler-utils \
         gdb valgrind clang-format clang-tidy lld ccache pkg-config \
         autoconf automake libtool libtool-bin bear \
         libssl-dev zlib1g-dev libffi-dev libsqlite3-dev sqlite3 \
