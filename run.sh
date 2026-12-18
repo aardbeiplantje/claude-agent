@@ -284,6 +284,9 @@ args=(
     -w "$container_ws"
     -v "$CLAUDE_VOLUME:$container_home/.claude"
     -e TERM="${TERM:-xterm-256color}"
+    # Claude Code's in-app updater would reinstall into the --rm container on
+    # every start; updates come from rebuilding the image (--update) instead.
+    -e DISABLE_AUTOUPDATER=1
 )
 
 if [ -t 0 ] && [ -t 1 ]; then

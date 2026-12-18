@@ -38,7 +38,7 @@ cd ~/rocm-hip.git
 - The current directory is mounted at `/work/<dirname>` (a trailing `.git` is dropped).
 - `--rocm` (default), `--bash`, `--dev`, `--arduino`, `--espidf`, `--android`, `--web`, `--hailo`, `--hailodfc` or `--ultralytics` selects the image.
 - `--build` rebuilds the selected image, reusing the build cache.
-- `--update` pulls a fresh base image and reinstalls the latest Claude Code. If the base didn't change, only the Claude Code layer is rebuilt.
+- `--update` pulls a fresh base image and reinstalls the latest Claude Code. If the base didn't change, only the Claude Code layer is rebuilt. `run.sh` sets `DISABLE_AUTOUPDATER=1` in every container, so Claude Code's own updater is off and the version is whatever the image was built with.
 - After those options, arguments starting with `-` go to `claude` (`./run.sh --continue`). Anything else runs as a command (`./run.sh --arduino bash`).
 
 ### Options
