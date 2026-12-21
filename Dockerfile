@@ -234,7 +234,7 @@ USER root
 # qemu-system-arm is amd64 only: on arm64 the dev image skips it.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends nodejs npm golang-go \
-        rtl-sdr \
+        rtl-sdr v4l-utils ffmpeg mpv \
         libjson-xs-perl libwww-curl-perl libterm-readline-gnu-perl libdata-uuid-perl \
  && if [ "${TARGETARCH}" = amd64 ]; then apt-get install -y --no-install-recommends qemu-system-arm; fi \
  && rm -rf /var/lib/apt/lists/*
