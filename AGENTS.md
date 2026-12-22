@@ -13,6 +13,10 @@ containers is `config/claude-code/AGENTS.md`, a different file.
 - `run.sh`: starts a container for the current directory. It builds the image first when it is
   missing or was built for the other architecture.
 - `config/claude-code/`: copied to `/etc/claude-code/` in every image.
+- `entrypoint.sh`, `usb-meter-nodes.sh`, `hidraw-nodes.sh`: create device nodes inside the
+  container for `--serial`, `--usb` and `--ev3`. Nothing from the host's `/dev` is mounted.
+  `hidraw-nodes` makes nodes only for the IDs in `HIDRAW_IDS` and removes stale ones, since a
+  node for a reused hidraw number could expose a keyboard.
 
 ## Platform
 
