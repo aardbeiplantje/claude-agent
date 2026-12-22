@@ -201,8 +201,10 @@ target "_common" {
     all_proxy   = all_proxy
     HTTP_PROXY  = HTTP_PROXY
     HTTPS_PROXY = HTTPS_PROXY
-    http_proxy  = http_proxy
-    https_proxy = https_proxy
+    # apt reads only http_proxy and https_proxy: take them from ALL_PROXY when it is
+    # an http(s) proxy (not socks, which apt can't use) and they're unset
+    http_proxy  = http_proxy != "" ? http_proxy : (substr(ALL_PROXY, 0, 4) == "http" ? ALL_PROXY : "")
+    https_proxy = https_proxy != "" ? https_proxy : (substr(ALL_PROXY, 0, 4) == "http" ? ALL_PROXY : "")
     NO_PROXY    = NO_PROXY
     no_proxy    = no_proxy
   }

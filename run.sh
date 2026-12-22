@@ -267,6 +267,13 @@ uid=$(id -u); gid=$(id -g)
 [ "$uid" = 0 ] && uid=1000
 [ "$gid" = 0 ] && gid=1000
 
+# apt reads only http_proxy and https_proxy. If ALL_PROXY is an http(s) proxy and
+# they're unset, use it for them too (socks proxies are left alone: apt can't use them).
+if [[ "${ALL_PROXY:-}" == http* ]]; then
+    [ -n "${http_proxy:-}" ] || http_proxy=$ALL_PROXY
+    [ -n "${https_proxy:-}" ] || https_proxy=$ALL_PROXY
+fi
+
 # Rebuild when the image is missing or is for the other architecture (same tag).
 have_arch=$(docker image inspect -f '{{.Architecture}}' "$IMAGE" 2>/dev/null || true)
 if [ "$build" = 1 ] || [ "$have_arch" != "$arch" ]; then
