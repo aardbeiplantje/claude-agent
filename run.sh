@@ -27,6 +27,9 @@
 #   ./run.sh --no-rtlsdr        don't (default)
 #   ./run.sh --nrf-sniffer      allow nRF52840 dongles for flashing/sniffing (implies --usb)
 #   ./run.sh --no-nrf-sniffer   don't (default)
+#   ./run.sh --ev3              allow a LEGO EV3 brick (/dev/ev3, hidraw) and mount the host's
+#                               /media/$USER for its UF2 drive
+#   ./run.sh --no-ev3           don't (default)
 #   ./run.sh --bluetooth        host network + Bluetooth HCI access (default for --dev/--arduino)
 #   ./run.sh --no-bluetooth     don't
 #   ./run.sh --camera           allow both camera ports (/dev/video*, /dev/media*, dma_heap) for libcamera
@@ -51,6 +54,16 @@
 # Nothing from the host's /dev is mounted, and the host needs no udev rule. A
 # replugged meter needs `usb-meter-nodes` run again. Opt-in, because the rule
 # lets the container open any USB device on the host.
+#
+# EV3: the LEGO EV3 brick (0694:0005) is a HID device. A device cgroup rule
+# allows the hidraw char major (dynamic, read from /proc/devices), and the
+# entrypoint mknods /dev/hidrawN for the brick only (group plugdev) plus a
+# /dev/ev3 symlink, then keeps them current every 2 s, so replugging and
+# plugging in after start work (see hidraw-nodes.sh). The rule lets the
+# container open every hidraw device on the host (keyboards too), which is why
+# it's opt-in. Its UF2 drive is not passed as a block device: the host mounts
+# it, and /media/$USER (EV3_MEDIA) is bind-mounted at /media/host with rslave
+# propagation, so drives mounted after start show up.
 #
 # Bluetooth: HCI adapters (hci0) live in the host's network namespace, so
 # --bluetooth runs the container with --network host, which drops the
@@ -81,6 +94,10 @@
 #   RTLSDR_IDS     RTL-SDR vid:pid list          (default: "0bda:2838 0bda:2832")
 #   NRF_SNIFFER    1 allows nRF52840 dongles, 0 doesn't (default: 0)
 #   NRF_IDS        nRF52840 vid:pid list         (default: "1915:521f 1915:522a", the Nordic DFU bootloader and the running sniffer)
+#   EV3            1 allows a LEGO EV3 brick, 0 doesn't (default: 0)
+#   EV3_IDS        EV3 vid:pid list              (default: "0694:0005")
+#   EV3_MEDIA      host directory where its UF2 drive gets mounted, mounted at /media/host
+#                  (default: /media/$USER; empty: don't mount)
 #   BLUETOOTH      1 gives Bluetooth access (host network), 0 doesn't (default: 1 for dev/arduino, 0 otherwise)
 #   CAMERA         1 passes the camera nodes (both ports), 0 doesn't (default: 1 for hailo, 0 otherwise)
 #   TZ             timezone inside the container, e.g. Europe/Brussels
@@ -102,6 +119,9 @@ rtlsdr=${RTLSDR:-0}
 rtlsdr_ids=${RTLSDR_IDS:-"0bda:2838 0bda:2832"}   # RTL2832U: NESDR SMArt (2838), NESDR (2832)
 nrf_sniffer=${NRF_SNIFFER:-0}
 nrf_ids=${NRF_IDS:-"1915:521f 1915:522a"}         # Nordic nRF52840 Dongle: DFU bootloader, sniffer firmware
+ev3=${EV3:-0}
+ev3_ids=${EV3_IDS:-"0694:0005"}                   # LEGO MINDSTORMS EV3 brick
+ev3_media=${EV3_MEDIA-/media/${USER:-$(id -un)}}
 bluetooth=${BLUETOOTH:-}
 camera=${CAMERA:-}
 restart=no
@@ -134,6 +154,8 @@ while [ $# -gt 0 ]; do
         --no-rtlsdr) rtlsdr=0 ;;
         --nrf-sniffer)    nrf_sniffer=1 ;;
         --no-nrf-sniffer) nrf_sniffer=0 ;;
+        --ev3)          ev3=1 ;;
+        --no-ev3)       ev3=0 ;;
         --bluetooth)    bluetooth=1 ;;
         --no-bluetooth) bluetooth=0 ;;
         --camera)       camera=1 ;;
@@ -397,6 +419,24 @@ fi
 # USB power meters: the entrypoint makes their /dev/bus/usb nodes (USB_METERS).
 if [ "$usb" = 1 ]; then
     args+=(--device-cgroup-rule "c 189:* rmw" -e USB_METERS=1)
+fi
+
+# LEGO EV3: allow the hidraw major; the entrypoint makes the brick's nodes
+# (HIDRAW_IDS). The UF2 drive: bind-mount the host's media directory.
+if [ "$ev3" = 1 ]; then
+    hidraw_major=$(awk '$2 == "hidraw" { print $1 }' /proc/devices)
+    if [ -n "$hidraw_major" ]; then
+        args+=(--device-cgroup-rule "c $hidraw_major:* rmw" -e "HIDRAW_IDS=$ev3_ids")
+    else
+        echo "run.sh: warning: no hidraw driver on this host, so --ev3 passes no HID device." >&2
+    fi
+    if [ -n "$ev3_media" ]; then
+        if [ -d "$ev3_media" ]; then
+            args+=(-v "$ev3_media:/media/host:rslave")
+        else
+            echo "run.sh: warning: $ev3_media doesn't exist, so the EV3's UF2 drive isn't mounted (set EV3_MEDIA)." >&2
+        fi
+    fi
 fi
 
 # Bluetooth HCI: host network namespace, raw HCI socket caps, and the bluetooth

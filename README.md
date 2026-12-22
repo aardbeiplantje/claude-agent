@@ -53,6 +53,7 @@ All options come before the arguments above and can be given in any order. Defau
 | `--usb` / `--no-usb` | Allow USB power meters (default: off) |
 | `--rtlsdr` / `--no-rtlsdr` | Allow RTL-SDR dongles (default: off; implies `--usb`) |
 | `--nrf-sniffer` / `--no-nrf-sniffer` | Allow nRF52840 dongles (default: off; implies `--usb`) |
+| `--ev3` / `--no-ev3` | Allow a LEGO EV3 brick (`/dev/ev3`) and mount the host's `/media/$USER` for its UF2 drive (default: off) |
 | `--bluetooth` / `--no-bluetooth` | Bluetooth HCI access with host networking (default: on for `--dev` and `--arduino`) |
 | `--camera` / `--no-camera` | Pass the camera nodes for libcamera (default: on for `--hailo`) |
 | `--port N` | Publish container port N on `127.0.0.1`; repeatable. Not usable with `--hailo`, or with Bluetooth on (see below) |
@@ -138,6 +139,8 @@ docker buildx bake --builder default
   ```
 
   Not tested on hardware yet.
+- **LEGO EV3** (opt-in with `--ev3` or `EV3=1`, any image): the brick (`0694:0005`) is a HID device. A device cgroup rule allows the hidraw char major, which the kernel assigns at boot, so `run.sh` reads it from the host's `/proc/devices`. The entrypoint then mknods `/dev/hidrawN` for the brick only (group `plugdev`, mode 0660), with a stable `/dev/ev3` symlink. A background loop runs `hidraw-nodes` every 2 s, so replugging the brick, or plugging it in after start, works without a restart. The loop also removes nodes whose device is gone, since hidraw numbers are reused. Nothing from the host's `/dev` is mounted, and the host needs no udev rule for the container. The rule lets the container open every hidraw device on the host, keyboards included, which is why it's opt-in; only the brick gets a node, but the agent has sudo. Override the IDs with `EV3_IDS="vid:pid ..."`.
+  The UF2 drive (MakeCode) is not passed as a block device: mounting it in the container would need `CAP_SYS_ADMIN`, and writing it raw would clash with the host's own mount of the same FAT. Let the host mount it (udisks mounts it as your user), and `run.sh` bind-mounts the host's `/media/$USER` at `/media/host` with `rslave` propagation, so a drive mounted after start shows up there. A UF2 drop test is `cp prog.uf2 /media/host/<LABEL>/ && sync`. Set `EV3_MEDIA` to another host directory, or empty to skip the mount. `run.sh` warns when the directory doesn't exist, which is the case on a host that has never mounted a drive.
 - **Bluetooth** (on by default for `--dev` and `--arduino`; `--bluetooth` or `BLUETOOTH=1` for any image, `--no-bluetooth` or `BLUETOOTH=0` to turn it off): HCI adapters such as `hci0` exist only in the host's network namespace, so the container runs with `--network host`. That drops its network isolation. It also gets `NET_ADMIN` and `NET_RAW` for raw HCI sockets, `seccomp=unconfined` in case Docker's default profile blocks `AF_BLUETOOTH`, and the `bluetooth` group (GID 109 on the machine this was written on; `run.sh` hard-codes it, so check yours with `getent group bluetooth`). `bluetoothd` must run on the host, and the host needs its Bluetooth firmware: on Ubuntu that's the `linux-firmware` package, and without it the adapter (for example an MT7925) binds but never comes up. `run.sh` warns at start when no controller is up, and says where to look (`btmgmt info`, `dmesg`). Because of host networking, `--port` can't be used with Bluetooth on (see [Options](#options)).
 - **Cameras** (`--camera` or `CAMERA=1`; on by default for `--hailo`): passes `/dev/video*`, `/dev/media*`, `/dev/v4l-subdev*` and `/dev/dma_heap/*`, and mounts the host's `/run/udev` read-only, since libcamera reads camera properties from the udev database there. Set `CAMERA_DEBUG=1` to turn on libcamera's log when a camera isn't found.
 - **Both:** Claude's login and settings persist in the shared Docker volume `claude-agent-claude` (`CLAUDE_CONFIG_DIR=/home/agent/.claude`), so you log in once. That includes `settings.json`, so permissions you save as user settings with `/permissions` stick across runs (project-level ones go to `.claude/` in the workspace, which is your own directory). Set `CLAUDE_VOLUME=$HOME/.claude-agent` (an absolute path) to use a host directory instead, so you can edit the settings from the host. `/tmp` and `/var/tmp` are tmpfs. Your `~/.gitconfig` is mounted read-only if present, and `ANTHROPIC_API_KEY` is passed through if set.
@@ -170,6 +173,9 @@ The user has passwordless `sudo` inside the containers.
 | `RTLSDR_IDS`    | `0bda:2838 0bda:2832` (RTL2832U vid:pid list) |
 | `NRF_SNIFFER`   | `0` (`1` allows nRF52840 dongles; implies `USB`) |
 | `NRF_IDS`       | `1915:521f 1915:522a` (nRF52840 bootloader and sniffer vid:pid list) |
+| `EV3`           | `0` (`1` allows a LEGO EV3 brick)       |
+| `EV3_IDS`       | `0694:0005` (EV3 vid:pid list)          |
+| `EV3_MEDIA`     | `/media/$USER` (host directory mounted at `/media/host`; empty: none) |
 | `BUILDER`       | active buildx builder                   |
 | `DOCKER_ARGS`   | extra `docker run` arguments            |
 

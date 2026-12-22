@@ -80,6 +80,7 @@ RUN set -eux; \
 
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY --chmod=0755 usb-meter-nodes.sh /usr/local/bin/usb-meter-nodes
+COPY --chmod=0755 hidraw-nodes.sh /usr/local/bin/hidraw-nodes
 
 USER ${USERNAME}
 WORKDIR /home/${USERNAME}
