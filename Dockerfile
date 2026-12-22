@@ -25,6 +25,7 @@ ARG BASE_IMAGE=ubuntu:24.04
 
 # --------------------------------------------------------------------------
 FROM ${BASE_IMAGE} AS base
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 USER root
 ENV DEBIAN_FRONTEND=noninteractive
@@ -105,6 +106,7 @@ CMD []
 # Claude Code layers below change with CLAUDE_REFRESH and config/claude-code/,
 # and would otherwise rebuild everything that ultralytics installs on top.
 FROM base AS rocm-python
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 # Rust (rustc, cargo, clippy, rustfmt) via rustup, for the user, stable channel.
 # Same as in the dev target.
@@ -193,6 +195,7 @@ RUN python -c "import numpy, pyarrow, soundfile, PIL, transformers, torch, torch
 
 # --------------------------------------------------------------------------
 FROM rocm-python AS rocm
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 # Claude Code, installed for the user (lands in ~/.local/bin). Kept last so
 # changing CLAUDE_REFRESH ("run.sh --update") only rebuilds this layer.
@@ -210,6 +213,7 @@ WORKDIR ${HOME}/work
 
 # --------------------------------------------------------------------------
 FROM base AS bash
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 # Basic: the general dev tools from base (python, perl, lua, C/C++, cmake, ...)
 # and Claude Code. Rust, Node.js, Go and rtl-sdr are in the dev target.
@@ -224,6 +228,7 @@ WORKDIR ${HOME}/work
 
 # --------------------------------------------------------------------------
 FROM base AS dev
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 # Full dev image: base + Node.js (+ npm) and Go and rtl-sdr from Ubuntu's apt,
 # Rust (rustup), Claude Code.
@@ -261,6 +266,7 @@ WORKDIR ${HOME}/work
 
 # --------------------------------------------------------------------------
 FROM base AS arduino
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 ARG ARDUINO_CLI_VERSION=1.5.1
 ARG ARDUINO_BOARD_URLS="https://espressif.github.io/arduino-esp32/package_esp32_index.json"
@@ -339,6 +345,7 @@ WORKDIR ${HOME}/work
 
 # --------------------------------------------------------------------------
 FROM base AS espidf
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 # ESP-IDF from a pinned release tag, cloned into ~/esp/esp-idf, with the toolchains
 # for ESP_IDF_TARGETS installed under ~/.espressif (both in the image, as with the
@@ -380,6 +387,7 @@ WORKDIR ${HOME}/work
 
 # --------------------------------------------------------------------------
 FROM base AS android
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 # Android app development. JDK 17 (what the current Android Gradle Plugin needs),
 # the SDK command-line tools with one platform, build tools and platform-tools
@@ -437,6 +445,7 @@ WORKDIR ${HOME}/work
 
 # --------------------------------------------------------------------------
 FROM base AS hailo
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 # Raspberry Pi 5 with a Hailo-8 (arm64 only; run.sh refuses other hosts). Built on
 # Debian trixie (13), the release current Raspberry Pi OS is based on: the Hailo packages come
@@ -491,6 +500,7 @@ WORKDIR ${HOME}/work
 
 # --------------------------------------------------------------------------
 FROM base AS hailodfc
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 ARG USERNAME=agent
 ARG CLAUDE_REFRESH=0
@@ -530,6 +540,7 @@ WORKDIR ${HOME}/work
 
 # --------------------------------------------------------------------------
 FROM rocm-python AS ultralytics
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 ARG USERNAME=agent
 ARG CLAUDE_REFRESH=0
@@ -589,6 +600,7 @@ WORKDIR ${HOME}/work
 
 # --------------------------------------------------------------------------
 FROM base AS web
+ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
 # Front-end work, with a browser so Claude can look at the page it builds.
 # Node.js LTS from the official tarball (Ubuntu's nodejs is too old for current

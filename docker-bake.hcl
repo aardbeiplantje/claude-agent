@@ -23,6 +23,42 @@
 # run.sh sets AGENT_UID/AGENT_GID to your host ids for you. (Bash's UID is a
 # non-exported shell variable, hence the AGENT_ prefix.)
 
+variable "ALL_PROXY" {
+  default = ""
+}
+
+variable "all_proxy" {
+  default = ""
+}
+
+variable "HTTP_PROXY" {
+  default = ""
+}
+
+variable "HTTPS_PROXY" {
+  default = ""
+}
+
+variable "http_proxy" {
+  default = ""
+}
+
+variable "https_proxy" {
+  default = ""
+}
+
+variable "NO_PROXY" {
+  default = ""
+}
+
+variable "no_proxy" {
+  default = ""
+}
+
+# Proxy for downloads at build time (apt, pip, curl). Taken from your environment;
+# a proxy on 127.0.0.1 is not reachable from the build containers, use the host's
+# address. The values stay in the image history, so don't put credentials in them.
+
 variable "IMAGE_REPO" {
   default = "claude-agent"
 }
@@ -161,6 +197,14 @@ target "_common" {
     UID      = AGENT_UID
     GID      = AGENT_GID
     CLAUDE_REFRESH   = CLAUDE_REFRESH
+    ALL_PROXY   = ALL_PROXY
+    all_proxy   = all_proxy
+    HTTP_PROXY  = HTTP_PROXY
+    HTTPS_PROXY = HTTPS_PROXY
+    http_proxy  = http_proxy
+    https_proxy = https_proxy
+    NO_PROXY    = NO_PROXY
+    no_proxy    = no_proxy
   }
   # Load into the local image store (like "docker build --load"),
   # so "docker run" and run.sh can see the result.

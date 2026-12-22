@@ -30,6 +30,8 @@
 #   ./run.sh --ev3              allow a LEGO EV3 brick (/dev/ev3, hidraw) and mount the host's
 #                               /media/$USER for its UF2 drive
 #   ./run.sh --no-ev3           don't (default)
+#                               Proxy: ALL_PROXY, HTTP(S)_PROXY, NO_PROXY and their lowercase
+#                               forms are passed into the container when set here (see PROXY below)
 #   ./run.sh --bluetooth        host network + Bluetooth HCI access (default for --dev/--arduino)
 #   ./run.sh --no-bluetooth     don't
 #   ./run.sh --camera           allow both camera ports (/dev/video*, /dev/media*, dma_heap) for libcamera
@@ -100,6 +102,12 @@
 #                  (default: /media/$USER; empty: don't mount)
 #   BLUETOOTH      1 gives Bluetooth access (host network), 0 doesn't (default: 1 for dev/arduino, 0 otherwise)
 #   CAMERA         1 passes the camera nodes (both ports), 0 doesn't (default: 1 for hailo, 0 otherwise)
+#   ALL_PROXY, HTTP_PROXY, HTTPS_PROXY, NO_PROXY (and lowercase)
+#                  passed into the container, and used by "docker buildx bake" for
+#                  the image build (default: none). A proxy on 127.0.0.1 or localhost
+#                  is rewritten to host.docker.internal for the container (not with
+#                  host networking). Built into the image history at build time, so no
+#                  credentials in the URL.
 #   TZ             timezone inside the container, e.g. Europe/Brussels
 #                                                 (default: this host's, from TZ, /etc/localtime or /etc/timezone)
 #   AGENT_USER     user name inside the image        (default: agent)
@@ -271,6 +279,8 @@ if [ "$build" = 1 ] || [ "$have_arch" != "$arch" ]; then
     (
         cd "$here"
         IMAGE_REPO=$IMAGE_REPO AGENT_USER=$AGENT_USER DOCKER_PLATFORM=$DOCKER_PLATFORM \
+        ALL_PROXY=${ALL_PROXY:-} all_proxy=${all_proxy:-} HTTP_PROXY=${HTTP_PROXY:-} HTTPS_PROXY=${HTTPS_PROXY:-} \
+        http_proxy=${http_proxy:-} https_proxy=${https_proxy:-} NO_PROXY=${NO_PROXY:-} no_proxy=${no_proxy:-} \
         AGENT_UID=$uid AGENT_GID=$gid CLAUDE_REFRESH=$claude_refresh \
         NRFUTIL_REFRESH=$nrfutil_refresh \
             docker buildx bake ${BUILDER:+--builder "$BUILDER"} "${refresh[@]}" \
@@ -486,6 +496,27 @@ if [ "$ssh_agent" = 1 ] && [ -S "${SSH_AUTH_SOCK:-}" ]; then
         -e "GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-ssh -o StrictHostKeyChecking=accept-new}")
     [ "${SSH_KNOWN_HOSTS:-0}" = 1 ] && [ -f "$HOME/.ssh/known_hosts" ] \
         && args+=(-v "$HOME/.ssh/known_hosts:/etc/ssh/ssh_known_hosts:ro")
+fi
+
+# Proxy for downloads (curl, pip, apt): passed through as set here. A proxy on
+# this host's loopback is unreachable from a bridge-network container, so point
+# it at host.docker.internal, which run.sh maps to the host. With host networking
+# (--bluetooth, --hailo) localhost works as it is.
+proxy_vars=(ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy)
+host_net=0
+{ [ "$bluetooth" = 1 ] || [ "$flavor" = hailo ]; } && host_net=1
+proxy_set=0
+for v in "${proxy_vars[@]}"; do
+    val=${!v:-}
+    [ -n "$val" ] || continue
+    proxy_set=1
+    if [ "$host_net" = 0 ]; then
+        val=$(sed -E 's#(^|[:/@])(127\.0\.0\.1|localhost)([:/]|$)#\1host.docker.internal\3#' <<<"$val")
+    fi
+    args+=(-e "$v=$val")
+done
+if [ "$proxy_set" = 1 ] && [ "$host_net" = 0 ]; then
+    args+=(--add-host host.docker.internal:host-gateway)
 fi
 
 # Published ports: bound to 127.0.0.1 on the host, so a dev server in the
