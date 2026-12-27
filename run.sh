@@ -4,11 +4,11 @@
 #
 #   ./run.sh                    claude in the ROCm image, in the current directory
 #   ./run.sh --bash             claude in the basic image (general dev tools, Claude Code)
-#   ./run.sh --dev              claude in the full dev image (+ Rust, Node.js, Go, rtl-sdr)
+#   ./run.sh --dev              claude in the full dev image (+ Rust, Node.js, Go, rtl-sdr, Playwright + Firefox)
 #   ./run.sh --arduino          claude in the arduino-cli/ESP32 image instead
 #   ./run.sh --espidf           claude in the ESP-IDF image (idf.py, x86_64 only)
 #   ./run.sh --android          claude in the Android SDK/Gradle image
-#   ./run.sh --web              claude in the web image (Node.js, Playwright + Firefox)
+#   ./run.sh --web              same as --dev (the dev image has the web UI tools too)
 #   ./run.sh --hailo            claude in the Hailo-8 image (hailortcli, TAPPAS, GStreamer, libcamera);
 #                               Raspberry Pi 5 only: arm64 build, and refuses any other host
 #   ./run.sh --hailodfc         claude in the Hailo Dataflow Compiler image (x86_64 only; needs the
@@ -80,7 +80,7 @@
 # Environment overrides:
 #   WORKSPACE      host directory to work in        (default: $PWD)
 #   IMAGE_REPO     image repository                  (default: claude-agent)
-#   IMAGE          full image tag                    (default: $IMAGE_REPO:<rocm|bash|dev|arduino|espidf|android|web|hailo|hailodfc|ultralytics>)
+#   IMAGE          full image tag                    (default: $IMAGE_REPO:<rocm|bash|dev|arduino|espidf|android|hailo|hailodfc|ultralytics>)
 #   DOCKER_PLATFORM linux/amd64 or linux/arm64        (default: this host's; rocm, espidf, android, hailodfc and ultralytics are amd64 only)
 #   PORTS          container ports to publish on 127.0.0.1, space-separated
 #                  (default: none; e.g. PORTS="5173 8080" for a dev server)
@@ -146,7 +146,7 @@ while [ $# -gt 0 ]; do
         --arduino) flavor=arduino ;;
         --espidf)  flavor=espidf ;;
         --android) flavor=android ;;
-        --web)     flavor=web ;;
+        --web)     flavor=dev ;;   # the dev image includes the web UI tools
         --hailo)   flavor=hailo ;;
         --hailodfc) flavor=hailodfc ;;
         --ultralytics) flavor=ultralytics ;;
@@ -361,9 +361,9 @@ case "$flavor" in
             --ulimit nofile=65536:65536
         )
         ;;
-    web)
-        # Firefox uses /dev/shm; Docker's 64 MB default makes it crash on
-        # larger pages.
+    dev)
+        # Firefox (Playwright, in the dev image) uses /dev/shm; Docker's 64 MB
+        # default makes it crash on larger pages.
         args+=(--shm-size=1g)
         ;;
     hailo)

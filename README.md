@@ -6,18 +6,17 @@ Claude Code in a container, in independent images built from one Dockerfile:
 |------------------------|--------------------------------|-----------------------------------------|
 | `claude-agent:rocm`    | `rocm/dev-ubuntu-24.04:10.2.0-full` (pinned by digest) | Rust (rustup), libjpeg-turbo8, libjpeg-dev, libpng16-16t64 and libpng-dev, Python venv `~/venv` (torch/torchvision/torchaudio ROCm wheels from TheRock, pinned by `config/pip-constraints-rocm.txt` so no CUDA build can replace them; transformers, diffusers, accelerate, matplotlib, tensorboard, kagglehub, pybind11, pyarrow, soundfile, Pillow, numpy), Claude Code |
 | `claude-agent:bash`    | `ubuntu:24.04`                 | Claude Code (basic: the general dev tools only) |
-| `claude-agent:dev`     | `ubuntu:24.04`                 | Rust (rustup), Node.js, Go, rtl-sdr, v4l-utils, ffmpeg, mpv, qemu-system-arm (amd64 only), Claude Code |
+| `claude-agent:dev`     | `ubuntu:24.04`                 | Rust (rustup), Node.js LTS (npm), Go, rtl-sdr, v4l-utils, ffmpeg, mpv, qemu-system-arm (amd64 only), Playwright with Firefox, fonts, Perl auth modules (Net::SSLeay, Crypt::OpenSSL::RSA, Authen::PAM), JSON::XS, WWW::Curl, qrencode, Claude Code |
 | `claude-agent:arduino` | `ubuntu:24.04`                 | arduino-cli, ESP32 core, usb_logger, Claude Code |
 | `claude-agent:espidf`  | `ubuntu:24.04`                 | ESP-IDF v6.0.3 (`idf.py`, toolchains for `esp32` and `esp32s3`, cloned and installed at build time), Claude Code (amd64 only) |
 | `claude-agent:android` | `ubuntu:24.04`                 | JDK 17, Android SDK (platform, build-tools, adb), Gradle, Claude Code |
-| `claude-agent:web`     | `ubuntu:24.04`                 | Node.js LTS (npm), Playwright with Firefox, fonts, Perl auth modules (Net::SSLeay, Crypt::OpenSSL::RSA, Authen::PAM), JSON::XS, WWW::Curl, qrencode, Claude Code |
 | `claude-agent:hailo`   | `debian:trixie-slim`           | Raspberry Pi 5 + Hailo-8 runtime: HailoRT, TAPPAS, GStreamer, libcamera, Claude Code (arm64 only) |
 | `claude-agent:hailodfc` | `rocm/dev-ubuntu-24.04:10.2.0-full` (pinned by digest) | Hailo Dataflow Compiler 3.34.0 (ONNX to `.hef`), from the vendor wheel in this directory (git-ignored), with onnxslim (onnx pinned to the compiler's 1.16.0) and Claude Code |
 | `claude-agent:ultralytics` | `rocm` (`rocm-python` stage) | YOLO training on the ROCm GPU: ultralytics, timm, OpenCV, ONNX export tools (onnx, onnxsim, onnxslim), Claude Code |
 
-Platforms: `rocm`, `espidf`, `android`, `hailodfc` and `ultralytics` are amd64 only. `hailo` is arm64 only. `bash`, `dev`, `arduino` and `web` build for amd64 and arm64. A build uses the host's architecture (`DOCKER_PLATFORM` overrides it), so an arm64 machine builds only arm64 images and an amd64 machine only amd64 ones.
+Platforms: `rocm`, `espidf`, `android`, `hailodfc` and `ultralytics` are amd64 only. `hailo` is arm64 only. `bash`, `dev` and `arduino` build for amd64 and arm64. A build uses the host's architecture (`DOCKER_PLATFORM` overrides it), so an arm64 machine builds only arm64 images and an amd64 machine only amd64 ones.
 
-None depends on the others. All include python3 (pip, venv, pipx, `python` alias), perl, lua 5.4 / luajit (luarocks), gcc/g++, clang (clang-format, clang-tidy, lld), cmake, ninja, make, autotools, ccache, bear, gdb, valgrind, strace, common -dev libraries (openssl, zlib, ffi, sqlite), ripgrep, fd, shellcheck, shfmt, git-lfs and basic network tools. The `rocm` and `dev` images also have Rust (`rustc`, `cargo`, `clippy`, `rustfmt`, stable via rustup), and the `dev` image has Node.js/npm, Go, rtl-sdr, v4l-utils, ffmpeg and mpv (Ubuntu packages), and qemu-system-arm on amd64 only (not installed on arm64). Both run as a non-root user that matches your host
+None depends on the others. All include python3 (pip, venv, pipx, `python` alias), perl, lua 5.4 / luajit (luarocks), gcc/g++, clang (clang-format, clang-tidy, lld), cmake, ninja, make, autotools, ccache, bear, gdb, valgrind, strace, common -dev libraries (openssl, zlib, ffi, sqlite), ripgrep, fd, shellcheck, shfmt, git-lfs and basic network tools. The `rocm` and `dev` images also have Rust (`rustc`, `cargo`, `clippy`, `rustfmt`, stable via rustup), and the `dev` image has Go, rtl-sdr, v4l-utils, ffmpeg and mpv (Ubuntu packages), Node.js/npm (official tarball), and Playwright with Firefox, and qemu-system-arm on amd64 only (not installed on arm64). Both run as a non-root user that matches your host
 UID/GID, so files they write in your workspace stay yours.
 
 ## Usage
@@ -30,13 +29,13 @@ cd ~/rocm-hip.git
 ~/claude-agent/run.sh --arduino   # claude in the arduino image
 ~/claude-agent/run.sh --espidf    # claude in the ESP-IDF image (amd64)
 ~/claude-agent/run.sh --android   # claude in the android image
-~/claude-agent/run.sh --web       # claude in the web image (Node.js, Playwright + Firefox)
+~/claude-agent/run.sh --web       # same as --dev (the dev image has the web UI tools)
 ~/claude-agent/run.sh --hailodfc    # claude in the Hailo Dataflow Compiler image (amd64; needs the wheel here)
 ~/claude-agent/run.sh --ultralytics # claude in the YOLO training image (ROCm GPU, amd64)
 ```
 
 - The current directory is mounted at `/work/<dirname>` (a trailing `.git` is dropped).
-- `--rocm` (default), `--bash`, `--dev`, `--arduino`, `--espidf`, `--android`, `--web`, `--hailo`, `--hailodfc` or `--ultralytics` selects the image.
+- `--rocm` (default), `--bash`, `--dev`, `--arduino`, `--espidf`, `--android`, `--hailo`, `--hailodfc` or `--ultralytics` selects the image. `--web` is an alias for `--dev`.
 - `--build` rebuilds the selected image, reusing the build cache.
 - `--update` pulls a fresh base image and reinstalls the latest Claude Code. If the base didn't change, only the Claude Code layer is rebuilt. `run.sh` sets `DISABLE_AUTOUPDATER=1` in every container, so Claude Code's own updater is off and the version is whatever the image was built with.
 - After those options, arguments starting with `-` go to `claude` (`./run.sh --continue`). Anything else runs as a command (`./run.sh --arduino bash`).
@@ -73,7 +72,7 @@ export AGENT_UID=$(id -u) AGENT_GID=$(id -g)
 docker buildx bake                                   # all images ("local" group), into your local images
 docker buildx bake rocm                              # just one
 CLAUDE_REFRESH=$(date +%s) docker buildx bake --pull # fresh bases + latest Claude Code
-DOCKER_PLATFORM=linux/arm64 docker buildx bake bash dev arduino web   # arm64 set (see Platform below)
+DOCKER_PLATFORM=linux/arm64 docker buildx bake bash dev arduino   # arm64 set (see Platform below)
 docker buildx bake --print                           # show the resolved config
 ```
 
@@ -155,7 +154,7 @@ The user has passwordless `sudo` inside the containers.
 |-----------------|-----------------------------------------|
 | `WORKSPACE`     | `$PWD`                                  |
 | `IMAGE_REPO`    | `claude-agent`                          |
-| `IMAGE`         | `$IMAGE_REPO:rocm`, `:bash`, `:dev`, `:arduino`, `:espidf`, `:android`, `:web`, `:hailo`, `:hailodfc`, `:ultralytics` |
+| `IMAGE`         | `$IMAGE_REPO:rocm`, `:bash`, `:dev`, `:arduino`, `:espidf`, `:android`, `:hailo`, `:hailodfc`, `:ultralytics` |
 | `TZ`            | this host's timezone (from `TZ`, `/etc/localtime` or `/etc/timezone`); passed into the container so its clock matches the host |
 | `DOCKER_PLATFORM` | this host's `linux/amd64` or `linux/arm64` (`rocm`, `espidf`, `android`, `hailodfc` and `ultralytics` refuse arm64; `hailo` refuses amd64) |
 | `PORTS`         | none (space-separated ports to publish on `127.0.0.1`; `--port N` does one) |
@@ -229,7 +228,7 @@ usb_logger log --id 2e3c:5558 --duration 60s -o power.csv
 
 ## Web UI development
 
-The web image has Node.js LTS (`node`, `npm`, `npx`), Playwright and Firefox. It has
+The dev image has Node.js LTS (`node`, `npm`, `npx`), Playwright and Firefox. It has
 no Chromium or WebKit. Firefox is Playwright's own build, in `/opt/ms-playwright`, and
 the Playwright package is installed globally, so `require('playwright')` works from any
 directory. Node.js and Playwright versions are pinned in `docker-bake.hcl` (`NODE_VERSION`,
@@ -253,11 +252,11 @@ const { firefox } = require('playwright');
 To open a dev server from the host, publish its port and have it listen on `0.0.0.0`:
 
 ```sh
-./run.sh --web --port 5173              # or PORTS="5173 8080" ./run.sh --web
+./run.sh --dev --port 5173              # or PORTS="5173 8080" ./run.sh --dev
 npm run dev -- --host 0.0.0.0           # Vite; other servers have a similar flag
 ```
 
-The web image sets `--shm-size=1g`, since Firefox needs more than Docker's 64 MB
+The dev image sets `--shm-size=1g`, since Firefox needs more than Docker's 64 MB
 default `/dev/shm`. The ports are bound to `127.0.0.1` on the host only.
 
 Claude Code can also drive Firefox with the Playwright MCP server. It isn't set up

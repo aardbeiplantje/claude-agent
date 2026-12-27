@@ -1,20 +1,18 @@
-# The final targets share one "base" stage. bash, dev, arduino and web build for
+# The final targets share one "base" stage. bash, dev, arduino build for
 # linux/amd64 and linux/arm64 (TARGETARCH); rocm, android and espidf are amd64
 # only, and hailo is arm64 only (Raspberry Pi 5).
 #
 #   rocm     ROCm dev image + Rust (rustup) + Python venv (torch from TheRock) + Claude Code
 #            (BASE_IMAGE=rocm/dev-ubuntu-24.04)
 #   bash     basic: the general dev tools in base + Claude Code (BASE_IMAGE=ubuntu:24.04)
-#   dev      full dev: base + Rust (rustup), Node.js, Go, rtl-sdr + Claude Code
-#            (BASE_IMAGE=ubuntu:24.04)
+#   dev      full dev: base + Rust (rustup), Node.js, Go, rtl-sdr, Playwright with
+#            Firefox (for checking web UIs) + Claude Code (BASE_IMAGE=ubuntu:24.04)
 #   arduino  Ubuntu + arduino-cli + ESP32 core + usb_logger (USB power meters)
 #            + Claude Code (BASE_IMAGE=ubuntu:24.04)
 #   espidf   Ubuntu + ESP-IDF (pinned release, idf.py, toolchains for
 #            ESP_IDF_TARGETS) + Claude Code (BASE_IMAGE=ubuntu:24.04, amd64 only)
 #   android  Ubuntu + JDK 17 + Android SDK (platform, build-tools, platform-tools)
 #            + Gradle + Claude Code (BASE_IMAGE=ubuntu:24.04)
-#   web      Ubuntu + Node.js (LTS) + Playwright with Firefox (for checking web UIs)
-#            + Claude Code (BASE_IMAGE=ubuntu:24.04)
 #   hailo    Raspberry Pi 5 only: Debian trixie + HailoRT/hailortcli + TAPPAS
 #            (GStreamer hailonet/hailofilter) + libcamera + Claude Code
 #            (BASE_IMAGE=debian:trixie-slim)
@@ -230,20 +228,54 @@ WORKDIR ${HOME}/work
 FROM base AS dev
 ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
 
-# Full dev image: base + Node.js (+ npm) and Go and rtl-sdr from Ubuntu's apt,
-# Rust (rustup), Claude Code.
+# Full dev image: base + Go and rtl-sdr from Ubuntu's apt, Node.js LTS from the
+# official tarball, Playwright with Firefox (for checking web UIs), Rust
+# (rustup), Claude Code.
 # ARGs don't carry across stages,
 # hence USERNAME again (same default as in base).
 ARG USERNAME=agent
 ARG TARGETARCH
+ARG NODE_VERSION=22.11.0
+ARG PLAYWRIGHT_VERSION=1.56.1
 USER root
 # qemu-system-arm is amd64 only: on arm64 the dev image skips it.
+# Fonts are for screenshots: without them emoji and some scripts are boxes, and
+# Arial/Helvetica metrics differ. Firefox (Playwright's build) needs /dev/shm;
+# run.sh sets --shm-size for this image.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends nodejs npm golang-go \
+ && apt-get install -y --no-install-recommends golang-go \
         rtl-sdr v4l-utils ffmpeg mpv \
         libjson-xs-perl libwww-curl-perl libterm-readline-gnu-perl libdata-uuid-perl \
+        libnet-ssleay-perl libcrypt-openssl-rsa-perl libauthen-pam-perl qrencode \
+        fonts-noto-core fonts-noto-color-emoji fonts-liberation \
  && if [ "${TARGETARCH}" = amd64 ]; then apt-get install -y --no-install-recommends qemu-system-arm; fi \
  && rm -rf /var/lib/apt/lists/*
+
+# Node.js (npm included) into /usr/local, checked against the sha256 list that
+# nodejs.org publishes for this version. One tarball per architecture. Ubuntu's
+# nodejs is too old for current tooling, so it is not used.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
+    NODE_PATH=/usr/local/lib/node_modules
+RUN set -eux; \
+    cd /tmp; \
+    case "${TARGETARCH}" in amd64) node_arch=x64 ;; arm64) node_arch=arm64 ;; *) echo "unsupported: ${TARGETARCH}" >&2; exit 1 ;; esac; \
+    base="https://nodejs.org/dist/v${NODE_VERSION}"; \
+    tarball="node-v${NODE_VERSION}-linux-${node_arch}.tar.xz"; \
+    curl -fsSLO "${base}/${tarball}"; \
+    curl -fsSLO "${base}/SHASUMS256.txt"; \
+    grep " ${tarball}\$" SHASUMS256.txt | sha256sum -c -; \
+    tar -xJf "${tarball}" -C /usr/local --strip-components=1 --no-same-owner; \
+    rm -f "${tarball}" SHASUMS256.txt; \
+    node --version; npm --version
+
+# Playwright and its Firefox build, in /opt so it doesn't live in the ~/.claude
+# volume and is readable by the agent user. --with-deps installs the shared
+# libraries Firefox needs (as root here). Only Firefox is installed.
+RUN npm install -g "playwright@${PLAYWRIGHT_VERSION}" \
+ && playwright install --with-deps firefox \
+ && chmod -R a+rX /opt/ms-playwright \
+ && rm -rf /var/lib/apt/lists/* /root/.npm /tmp/* \
+ && playwright --version
 USER ${USERNAME}
 
 # Rust (rustc, cargo, clippy, rustfmt) via rustup, for the user, stable channel.
@@ -597,73 +629,6 @@ RUN echo "claude refresh: ${CLAUDE_REFRESH}" \
  && curl -fsSL https://claude.ai/install.sh | bash \
  && claude --version
 
-COPY config/claude-code/ /etc/claude-code/
-
-WORKDIR ${HOME}/work
-
-# --------------------------------------------------------------------------
-FROM base AS web
-ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
-
-# Front-end work, with a browser so Claude can look at the page it builds.
-# Node.js LTS from the official tarball (Ubuntu's nodejs is too old for current
-# tooling), Playwright, and Firefox only (Playwright's own build, no Chromium
-# or WebKit). The browser sits in /opt so it doesn't live in the ~/.claude
-# volume and is readable by the agent user.
-ARG USERNAME=agent
-ARG NODE_VERSION=22.11.0
-ARG PLAYWRIGHT_VERSION=1.56.1
-USER root
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
-    NODE_PATH=/usr/local/lib/node_modules
-
-# Fonts for screenshots: without them emoji and some scripts are boxes, and
-# Arial/Helvetica metrics differ.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-        fonts-noto-core fonts-noto-color-emoji fonts-liberation \
-        libnet-ssleay-perl libcrypt-openssl-rsa-perl libauthen-pam-perl qrencode \
-        libjson-xs-perl libwww-curl-perl \
- && rm -rf /var/lib/apt/lists/*
-
-ARG TARGETARCH
-# Node.js (npm included) into /usr/local, checked against the sha256 list that
-# nodejs.org publishes for this version. One tarball per architecture.
-RUN set -eux; \
-    cd /tmp; \
-    case "${TARGETARCH}" in amd64) node_arch=x64 ;; arm64) node_arch=arm64 ;; *) echo "unsupported: ${TARGETARCH}" >&2; exit 1 ;; esac; \
-    base="https://nodejs.org/dist/v${NODE_VERSION}"; \
-    tarball="node-v${NODE_VERSION}-linux-${node_arch}.tar.xz"; \
-    curl -fsSLO "${base}/${tarball}"; \
-    curl -fsSLO "${base}/SHASUMS256.txt"; \
-    grep " ${tarball}\$" SHASUMS256.txt | sha256sum -c -; \
-    tar -xJf "${tarball}" -C /usr/local --strip-components=1 --no-same-owner; \
-    rm -f "${tarball}" SHASUMS256.txt; \
-    node --version; npm --version
-
-# Playwright and its Firefox build. --with-deps installs the shared libraries
-# Firefox needs (as root here, so no sudo). Only Firefox is installed.
-RUN npm install -g "playwright@${PLAYWRIGHT_VERSION}" \
- && playwright install --with-deps firefox \
- && chmod -R a+rX /opt/ms-playwright \
- && rm -rf /var/lib/apt/lists/* /root/.npm /tmp/* \
- && playwright --version
-
-USER ${USERNAME}
-WORKDIR /home/${USERNAME}
-
-# Same user setup as the other targets: Claude Code last, so a CLAUDE_REFRESH
-# change only rebuilds this layer.
-ENV HOME=/home/${USERNAME} \
-    PATH=/home/${USERNAME}/.local/bin:${PATH} \
-    CLAUDE_CONFIG_DIR=/home/${USERNAME}/.claude
-ARG CLAUDE_REFRESH=0
-RUN echo "claude refresh: ${CLAUDE_REFRESH}" \
- && curl -fsSL https://claude.ai/install.sh | bash \
- && claude --version
-
-# System-wide Claude Code instructions (managed policy location, under /etc, so
-# the ~/.claude volume does not hide them). CLAUDE.md imports AGENTS.md.
 COPY config/claude-code/ /etc/claude-code/
 
 WORKDIR ${HOME}/work

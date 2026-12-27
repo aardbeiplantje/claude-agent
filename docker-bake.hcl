@@ -3,11 +3,10 @@
 #   docker buildx bake                 build all images into the local image store
 #   docker buildx bake rocm            only claude-agent:rocm
 #   docker buildx bake bash            only claude-agent:bash (basic)
-#   docker buildx bake dev             only claude-agent:dev (full dev: Rust, Node.js, Go, rtl-sdr)
+#   docker buildx bake dev             only claude-agent:dev (full dev: Rust, Node.js, Go, rtl-sdr, Playwright + Firefox)
 #   docker buildx bake arduino         only claude-agent:arduino
 #   docker buildx bake espidf          only claude-agent:espidf (x86_64 only)
 #   docker buildx bake android         only claude-agent:android
-#   docker buildx bake web             only claude-agent:web
 #   docker buildx bake hailo           only claude-agent:hailo (Raspberry Pi 5 only, arm64)
 #   docker buildx bake hailodfc        only claude-agent:hailodfc (x86_64 AMD ROCm)
 #   docker buildx bake ultralytics     only claude-agent:ultralytics (x86_64 AMD ROCm/yolo)
@@ -184,7 +183,7 @@ group "default" {
 # amd64-only images (rocm, android, espidf) are left out, and hailo (Raspberry
 # Pi 5) is added; on amd64 hailo is left out.
 group "local" {
-  targets = DOCKER_PLATFORM == "linux/arm64" ? ["bash", "dev", "arduino", "web", "hailo"] : ["rocm", "bash", "dev", "arduino", "espidf", "android", "web", "hailodfc", "ultralytics"]
+  targets = DOCKER_PLATFORM == "linux/arm64" ? ["bash", "dev", "arduino", "hailo"] : ["rocm", "bash", "dev", "arduino", "espidf", "android", "hailodfc", "ultralytics"]
 }
 
 # Shared settings; the leading underscore marks it as not meant to be built alone
@@ -241,7 +240,9 @@ target "dev" {
   target   = "dev"
   tags     = ["${IMAGE_REPO}:dev"]
   args = {
-    BASE_IMAGE = UBUNTU_IMAGE
+    BASE_IMAGE         = UBUNTU_IMAGE
+    NODE_VERSION       = NODE_VERSION
+    PLAYWRIGHT_VERSION = PLAYWRIGHT_VERSION
   }
 }
 
@@ -282,17 +283,6 @@ target "android" {
     ANDROID_PLATFORM      = ANDROID_PLATFORM
     ANDROID_BUILD_TOOLS   = ANDROID_BUILD_TOOLS
     GRADLE_VERSION        = GRADLE_VERSION
-  }
-}
-
-target "web" {
-  inherits = ["_common"]
-  target   = "web"
-  tags     = ["${IMAGE_REPO}:web"]
-  args = {
-    BASE_IMAGE         = UBUNTU_IMAGE
-    NODE_VERSION       = NODE_VERSION
-    PLAYWRIGHT_VERSION = PLAYWRIGHT_VERSION
   }
 }
 
