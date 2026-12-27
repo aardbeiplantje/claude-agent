@@ -420,7 +420,10 @@ RUN set -eux; \
     mv "${ANDROID_HOME}/cmdline-tools/cmdline-tools" "${ANDROID_HOME}/cmdline-tools/latest"; \
     rm "${HOME}/cmdline-tools.zip"
 
-RUN yes | sdkmanager --licenses >/dev/null \
+# sdkmanager is Java: an empty HTTP_PROXY/HTTPS_PROXY (passed as build args
+# with no proxy set) makes it fail with MalformedURLException, so drop empty ones.
+RUN for v in HTTP_PROXY HTTPS_PROXY; do [ -n "$(printenv "$v")" ] || unset "$v"; done \
+ && yes | sdkmanager --licenses >/dev/null \
  && sdkmanager "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" \
  && adb version
 
