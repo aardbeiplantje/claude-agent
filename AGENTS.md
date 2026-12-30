@@ -5,7 +5,8 @@ containers is `config/claude-code/AGENTS.md`, a different file.
 
 ## Layout
 
-- `Dockerfile`: one `base` stage, then the targets `rocm`, `bash` (basic), `dev` (full, with the
+- `Dockerfile`: one `base` stage, then the targets `rocm` (the dev tools + the ROCm stack; the
+  dev-tool steps are copied from `dev`, keep them in sync), `bash` (basic), `dev` (full, with the
   web UI tools), `arduino`, `espidf`, `android`, `hailo`, `hailodfc` and `ultralytics`.
 - `docker-bake.hcl`: build definitions. The `local` group is what `docker buildx bake` builds.
 - `README.md`: user-facing docs for the images, `run.sh` flags and configuration. Update it

@@ -2,7 +2,8 @@
 # linux/amd64 and linux/arm64 (TARGETARCH); rocm, android and espidf are amd64
 # only, and hailo is arm64 only (Raspberry Pi 5).
 #
-#   rocm     ROCm dev image + Rust (rustup) + Python venv (torch from TheRock) + Claude Code
+#   rocm     ROCm dev image + the dev target's tools (Go, rtl-sdr, Node.js, Playwright with
+#            Firefox, ...) + Rust (rustup) + Python venv (torch from TheRock) + Claude Code
 #            (BASE_IMAGE=rocm/dev-ubuntu-24.04)
 #   bash     basic: the general dev tools in base + Claude Code (BASE_IMAGE=ubuntu:24.04)
 #   dev      full dev: base + Rust (rustup), Node.js, Go, rtl-sdr, Playwright with
@@ -194,6 +195,44 @@ RUN python -c "import numpy, pyarrow, soundfile, PIL, transformers, torch, torch
 # --------------------------------------------------------------------------
 FROM rocm-python AS rocm
 ARG ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
+
+# The dev target's tools, so rocm has everything dev has. Same steps as in the
+# dev target below (Rust is already in rocm-python): keep the two in sync.
+# ARGs don't carry across stages, hence the declarations here.
+ARG USERNAME=agent
+ARG TARGETARCH
+ARG NODE_VERSION=22.11.0
+ARG PLAYWRIGHT_VERSION=1.56.1
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends golang-go \
+        rtl-sdr v4l-utils ffmpeg mpv \
+        libjson-xs-perl libwww-curl-perl libterm-readline-gnu-perl libdata-uuid-perl \
+        libnet-ssleay-perl libcrypt-openssl-rsa-perl libauthen-pam-perl qrencode \
+        fonts-noto-core fonts-noto-color-emoji fonts-liberation \
+ && if [ "${TARGETARCH}" = amd64 ]; then apt-get install -y --no-install-recommends qemu-system-arm; fi \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
+    NODE_PATH=/usr/local/lib/node_modules
+RUN set -eux; \
+    cd /tmp; \
+    case "${TARGETARCH}" in amd64) node_arch=x64 ;; arm64) node_arch=arm64 ;; *) echo "unsupported: ${TARGETARCH}" >&2; exit 1 ;; esac; \
+    base="https://nodejs.org/dist/v${NODE_VERSION}"; \
+    tarball="node-v${NODE_VERSION}-linux-${node_arch}.tar.xz"; \
+    curl -fsSLO "${base}/${tarball}"; \
+    curl -fsSLO "${base}/SHASUMS256.txt"; \
+    grep " ${tarball}\$" SHASUMS256.txt | sha256sum -c -; \
+    tar -xJf "${tarball}" -C /usr/local --strip-components=1 --no-same-owner; \
+    rm -f "${tarball}" SHASUMS256.txt; \
+    node --version; npm --version
+
+RUN npm install -g "playwright@${PLAYWRIGHT_VERSION}" \
+ && playwright install --with-deps firefox \
+ && chmod -R a+rX /opt/ms-playwright \
+ && rm -rf /var/lib/apt/lists/* /root/.npm /tmp/* \
+ && playwright --version
+USER ${USERNAME}
 
 # Claude Code, installed for the user (lands in ~/.local/bin). Kept last so
 # changing CLAUDE_REFRESH ("run.sh --update") only rebuilds this layer.
